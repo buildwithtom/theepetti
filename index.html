@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#1a0e08" />
+    <title>Theepetti · തീപ്പെട്ടി</title>
+    <link
+      rel="icon"
+      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ctext y='27' font-size='28'%3E🔥%3C/text%3E%3C/svg%3E"
+    />
+  </head>
+  <body>
+    <main>
+      <canvas
+        id="table"
+        aria-label="Theepetti matchbox. Use the button below or press Space to play."
+      ></canvas>
+      <header>
+        <div class="logo">
+          <svg width="30" height="42" viewBox="0 0 32 44" aria-hidden="true">
+            <path
+              fill="#ff6b32"
+              d="M15 1c2 11-8 15-6 22-4-2-4-5-4-7C-5 32 6 41 16 41c13 0 19-13 11-25 0 4-2 6-3 6C27 13 21 6 15 1Z"
+            />
+            <path fill="#ffd783" d="M17 21c0 7-9 10-7 15 2 8 14 5 13-3 0-4-3-8-6-12Z" />
+          </svg>
+          <h1 lang="ml">തീപ്പെട്ടി</h1>
+        </div>
+        <div class="controls">
+          <button id="tilt" hidden aria-label="Enable tilt" title="Enable tilt">
+            <svg viewBox="0 0 24 24">
+              <rect x="7" y="3" width="10" height="18" rx="2" transform="rotate(24 12 12)" />
+              <path d="M3 9Q3 5 7 3M21 15q0 4-4 6" />
+            </svg>
+          </button>
+          <button id="sound" aria-label="Sound" title="Sound" aria-pressed="true">
+            <svg viewBox="0 0 24 24">
+              <path d="M3 9h4l5-4v14l-5-4H3z" />
+              <path class="on" d="M16 8q3 4 0 8m3-11q6 7 0 14" />
+              <path class="off" d="m16 10 5 5m0-5-5 5" />
+            </svg>
+          </button>
+          <button
+            id="mic"
+            aria-label="Blow out with microphone"
+            title="Blow out with microphone"
+            aria-pressed="false"
+          >
+            <svg viewBox="0 0 24 24">
+              <rect x="9" y="2" width="6" height="13" rx="3" />
+              <path d="M5 10v2a7 7 0 0 0 14 0v-2M12 19v3M9 22h6" />
+              <path class="off" d="M3 3l18 18" stroke-width="2.2" />
+            </svg>
+          </button>
+          <button id="reset" aria-label="Refill box" title="Refill box">
+            <svg viewBox="0 0 24 24"><path d="M3.5 10a8.6 8.6 0 1 1 1.7 8M3 4v6h6" /></svg>
+          </button>
+        </div>
+      </header>
+      <div id="toast" role="status"></div>
+      <footer>
+        <div id="stock">
+          <div id="sticks"></div>
+          <span id="count"></span>
+        </div>
+        <button id="action" aria-live="polite">
+          <span id="prompt">Opening Theepetti…</span
+          ><svg viewBox="0 0 64 16"><path d="M1 8h61m-8-7 8 7-8 7" /></svg>
+        </button>
+      </footer>
+    </main>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

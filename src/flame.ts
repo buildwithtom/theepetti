@@ -1,0 +1,164 @@
+import { clamp, ease } from './box'
+type Ctx = CanvasRenderingContext2D
+const fragment = `
+precision highp float;
+uniform float t,wind;
+varying vec2 uv;
+float hash(vec2 p){return fract(sin(dot(p,vec2(35.1,92.7)))*1327.324);}
+float noise(vec2 p){
+ vec2 a=floor(p),b=fract(p); b=b*b*(3.-2.*b);
+ return mix(mix(hash(a),hash(a+vec2(1,0)),b.x),mix(hash(a+vec2(0,1)),hash(a+1.),b.x),b.y);
+}
+void main(){
+ vec2 p=vec2(uv.x-.5,uv.y-.12);
+ float h=max(p.y,0.);
+ float n=noise(vec2(p.x*4.,p.y*4.-t*3.7))-.5;
+ float f=noise(vec2(p.x*8.,p.y*7.-t*6.))-.5;
+ p.x-=h*(wind*.32+sin(h*7.-t*5.)*.06+n*.28+f*.08);
+ p.y+=h*(n*.23+f*.12);
+ float w=.169*(1.-smoothstep(.04,.78,p.y))*smoothstep(-.1,.098,p.y);
+ float d=w-abs(p.x)+n*.021;
+ float mask=smoothstep(-.065,.05,p.y)*(1.-smoothstep(.57,.82,p.y));
+ float glow=exp(-abs(d)*18.)*.46;
+ float alpha=clamp(smoothstep(-.01,.014,d)+glow,0.,1.)*mask;
+ vec3 rgb=mix(vec3(1.,.23,.015),vec3(1.,.72,.09),smoothstep(-.03,.034,d));
+ rgb=mix(rgb,vec3(1.,.99,.83),smoothstep(.014,.075,d));
+ rgb=mix(rgb,vec3(.36,.42,1.),1.-smoothstep(-.024,.095,p.y));
+ gl_FragColor=vec4(rgb,alpha);
+}`
+
+function shader() {
+  const canvas = document.createElement('canvas')
+  canvas.width = 256
+  canvas.height = 320
+  const gl = canvas.getContext('webgl', { premultipliedAlpha: false, alpha: true })
+  if (!gl) return
+  const program = gl.createProgram()!
+  function attach(kind: number, source: string) {
+    const s = gl!.createShader(kind)!
+    gl!.shaderSource(s, source)
+    gl!.compileShader(s)
+    gl!.attachShader(program, s)
+  }
+  attach(
+    gl.VERTEX_SHADER,
+    'attribute vec2 p; varying vec2 uv; void main(){uv=p*.5+.5;gl_Position=vec4(p,0.,1.);}',
+  )
+  attach(gl.FRAGMENT_SHADER, fragment)
+  gl.linkProgram(program)
+  if (!gl.getProgramParameter(program, gl.LINK_STATUS)) return
+  gl.useProgram(program)
+  gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer())
+  gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW)
+  const pos = gl.getAttribLocation(program, 'p')
+  gl.enableVertexAttribArray(pos)
+  gl.vertexAttribPointer(pos, 2, gl.FLOAT, false, 0, 0)
+  const time = gl.getUniformLocation(program, 't'),
+    wind = gl.getUniformLocation(program, 'wind')
+  return (t: number, w: number) => {
+    if (gl.isContextLost()) return
+    gl.uniform1f(time, t)
+    gl.uniform1f(wind, w)
+    gl.drawArrays(gl.TRIANGLES, 0, 3)
+    return canvas
+  }
+}
+let drawGL: ReturnType<typeof shader> | null
+export function halo(g: Ctx, x: number, y: number, r: number, colour: string) {
+  const gradient = g.createRadialGradient(x, y, 0, x, y, r)
+  gradient.addColorStop(0, colour)
+  gradient.addColorStop(1, '#ff6e0000')
+  g.fillStyle = gradient
+  g.fillRect(x - r, y - r, 2 * r, 2 * r)
+}
+export function flame(g: Ctx, x: number, y: number, t: number, wind: number, last: boolean) {
+  if (drawGL === undefined) drawGL = shader() ?? null
+  const s =
+    (1 + 0.045 * Math.sin(t * 28) + 0.03 * Math.sin(t * 13) + 0.6 * Math.exp(-7 * t)) *
+    (last ? 1.18 : 1)
+  g.save()
+  g.translate(x, y)
+  g.scale(s, s)
+  g.globalCompositeOperation = 'lighter'
+  halo(g, 0, -46, 365, '#ff600036')
+  halo(g, 0, -56, 141, '#ff5e0055')
+  const frame = drawGL?.(t, wind)
+  if (frame) g.drawImage(frame, -149, -264, 298, 300)
+  else {
+    // Build a continuous column of warm air with overlapping translucent contours.
+    // Higher samples lag behind the base to make gusts travel upwards.
+    const height = 185 + Math.sin(t * 11) * 14 + Math.cos(t * 17) * 11
+    const drift = (u: number) =>
+      u * (58 * wind + 19 * Math.sin(8 * u - 7 * t) + 7 * Math.cos(17 * u - 11 * t))
+    g.globalCompositeOperation = 'source-over'
+    for (let layer = 0; layer < 32; layer++) {
+      const k = layer / 32
+      const length = height * (1 - 0.69 * k)
+      const ramp = g.createLinearGradient(0, 15, 0, -length)
+      ramp.addColorStop(0, 'rgba(82,104,235,.06)')
+      ramp.addColorStop(
+        0.23,
+        'rgba(255,' + (104 + Math.round(150 * k)) + ',' + Math.round(222 * k * k) + ',.19)',
+      )
+      ramp.addColorStop(
+        0.78,
+        'rgba(255,' + (65 + Math.round(190 * k)) + ',' + Math.round(216 * k * k) + ',.11)',
+      )
+      ramp.addColorStop(1, '#f5310000')
+      g.fillStyle = ramp
+      g.beginPath()
+      for (let j = 0; j <= 64; j++) {
+        const u = 1 - Math.abs(j - 32) / 32
+        const r = (46 - 28 * k) * Math.pow(Math.sin(Math.PI * u), 0.57) * (1 - u * 0.78)
+        const dx =
+          drift((u * length) / height) +
+          r * (j < 32 ? -1 : 1) * (1 + 0.05 * Math.sin(u * 12 - t * 15))
+        g.lineTo(dx, 13 - u * length)
+      }
+      g.fill()
+    }
+    g.globalCompositeOperation = 'lighter'
+    halo(g, 0, -42, 62, '#ffae5388')
+  }
+  for (let i = 0; i < (last ? 120 : 25); i++) {
+    const a = i * 2.4,
+      age = t - (i % 7) * 0.017
+    if (age < 0) continue
+    let dx = Math.cos(a) * age * (130 + i * 14),
+      dy = -age * (200 + i * 8) + age * age * 370
+    if (i >= 25) {
+      const phase = (age * 0.19 + i * 0.371) % 1
+      dx = Math.sin(a + phase * 2.6) * (90 + phase * 350)
+      dy = 205 - phase * 690 + Math.sin(a + phase * 6) * 50
+      g.globalAlpha = ease(age) * Math.sin(phase * Math.PI) ** 2
+    } else g.globalAlpha = clamp(1 - age * 1.65)
+    if (g.globalAlpha > 0.01) {
+      halo(g, dx, dy, 13, '#ffa82c9a')
+      g.fillStyle = '#ffe290'
+      g.fillRect(dx - 1.5, dy - 1.5, 3, 4)
+    }
+  }
+  g.restore()
+}
+export function smoke(g: Ctx, x: number, y: number, t: number) {
+  g.save()
+  g.translate(x, y)
+  for (let i = 0; i < 30; i++) {
+    g.beginPath()
+    for (let j = 0; j < 80; j++) {
+      const age = j / 61,
+        h = age * 255 + Math.max(0, t - 0.42) * 115
+      if (age > t * 1.8) break
+      const a = (i - 15) / 15
+      const dx =
+        (Math.sin(h * 0.034 - t * 3) + a * 0.5) * h * 0.21 +
+        Math.sin(h * 0.06 + t * 3 + a) * h * 0.085 +
+        a * 3
+      g.lineTo(dx, -h)
+    }
+    g.strokeStyle = 'rgba(223,216,206,' + 0.032 * clamp(1 - t / 1.65) + ')'
+    g.lineWidth = 3
+    g.stroke()
+  }
+  g.restore()
+}
