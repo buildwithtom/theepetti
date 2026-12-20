@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { Game, validStrike, burnTime } from '../src/game.ts'
+import { Game, validStrike, burnTime, settle } from '../src/game.ts'
 
 test('A strike needs speed, distance, and the right direction at any screen size', () => {
   for (const width of [270, 600, 1200]) {
@@ -55,4 +55,24 @@ test('Extinguishing all nine matches empties the box and a refill restores it', 
   assert.equal(game.phase, 'closed')
   assert.equal(game.used.size, 0)
   assert.equal(game.burn, 0)
+})
+
+test('Drawer settles smoothly across refresh rates, including partial drags', () => {
+  for (const hz of [30, 60, 90, 120]) {
+    for (const [start, end] of [
+      [0, 1],
+      [1, 0],
+      [0.6, 1],
+      [0.22, 0],
+    ]) {
+      let x = start
+      for (let frame = 0; frame < Math.ceil(hz * 0.26); frame++) {
+        const next = settle(x, end, 1 / hz)
+        assert.ok(Math.abs(next - end) <= Math.abs(x - end))
+        assert.ok(next >= 0 && next <= 1)
+        x = next
+      }
+      assert.equal(x, end)
+    }
+  }
 })

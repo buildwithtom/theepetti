@@ -42,3 +42,10 @@ export class Game {
     this.enter('closed')
   }
 }
+// Constant-time ease-out in seconds, even after a partial finger drag.
+// Integrate the cube root so the drawer reaches its endpoint exactly.
+export function settle(value: number, target: number, dt: number) {
+  const distance = target - value
+  const left = Math.max(0, Math.cbrt(Math.abs(distance)) - dt / 0.255)
+  return target - Math.sign(distance) * left ** 3
+}

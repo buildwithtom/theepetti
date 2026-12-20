@@ -67,6 +67,17 @@ export function stick(
   g.translate(x, y)
   g.rotate(angle)
   g.scale(len / 510, len / 510)
+  // Shadow the silhouette once. Blurring every grain fleck individually
+  // dominated the draw cost on mobile, especially with nine exposed heads.
+  if (g.shadowBlur > 0) {
+    g.fillStyle = '#30180b'
+    g.beginPath()
+    g.ellipse(1, 0, 22, 18, 0, 0, Math.PI * 2)
+    g.rect(8, -10, 500, 20)
+    g.fill()
+    g.shadowBlur = 0
+    g.shadowColor = 'transparent'
+  }
   const edge = burn * 430
   const wood = g.createLinearGradient(0, -11, 0, 11)
   for (const [i, c] of ['#fff2ca', '#e9c796', '#c69a66', '#a67344', '#6a4025'].entries())
@@ -118,6 +129,40 @@ export function stick(
     g.fill()
   }
   g.restore()
+}
+
+// Reuse the same unburned sprite for every slot. The jitter and tilt
+// still belong to each match, and selection uses the live projection.
+const matchSprite = document.createElement('canvas')
+matchSprite.width = 1136
+matchSprite.height = 152
+{
+  const c = matchSprite.getContext('2d')!
+  c.scale(2, 2)
+  c.shadowColor = '#180900ee'
+  c.shadowBlur = 16
+  c.shadowOffsetY = 10
+  stick(c, 37, 36, 0, 503)
+}
+
+// A soft contact shadow in local table coordinates travels with the drawer.
+const shadow = document.createElement('canvas')
+shadow.width = 880
+shadow.height = 680
+{
+  const c = shadow.getContext('2d')!
+  c.fillStyle = '#100500'
+  c.shadowColor = '#090300de'
+  for (const [offset, blur] of [
+    [30, 48],
+    [10, 20],
+    [2, 6],
+  ]) {
+    c.shadowOffsetX = offset
+    c.shadowOffsetY = offset
+    c.shadowBlur = blur
+    c.fillRect(140, 140, 600, 400)
+  }
 }
 
 export class Box {
@@ -179,18 +224,7 @@ export class Box {
       plane(x, y, z, 'z', 'down', paint)
     const left = -300 - drawer
     top(left, 0, -200, () => {
-      g.fillStyle = '#100500'
-      for (const [offset, blur] of [
-        [30, 48],
-        [10, 20],
-        [2, 6],
-      ]) {
-        g.shadowColor = '#090300e0'
-        g.shadowOffsetX = offset * scale
-        g.shadowOffsetY = offset * scale
-        g.shadowBlur = blur * scale
-        g.fillRect(0, 0, 600 + drawer, 400)
-      }
+      g.drawImage(shadow, -140, -140, 880 + drawer, 680)
     })
     end(-300, 140, -200, () => {
       g.fillStyle = '#3a2111'
@@ -219,10 +253,9 @@ export class Box {
       for (let i = 0; i < 9; i++)
         if (!used.has(i)) {
           g.save()
-          g.shadowColor = '#180900ee'
-          g.shadowBlur = 8
-          g.shadowOffsetY = 5
-          stick(g, 50 + Math.sin(i * 7) * 9, (i - 4) * 40, 0.018 * Math.cos(i * 5), 503)
+          g.translate(50 + Math.sin(i * 7) * 9, (i - 4) * 40)
+          g.rotate(0.018 * Math.cos(i * 5))
+          g.drawImage(matchSprite, -37, -36, 568, 76)
           g.restore()
         }
       const inner = g.createLinearGradient(drawer - 125, 0, drawer, 0)

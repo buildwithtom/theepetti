@@ -2,7 +2,7 @@ import './style.css'
 import { Box, clamp, ease, label, mix, stick, table, type Point } from './box'
 import { flame, halo, smoke } from './flame'
 import * as sound from './audio'
-import { Game, validStrike, type Phase } from './game'
+import { Game, validStrike, type Phase, settle } from './game'
 
 const byId = (id: string) => document.getElementById(id)!
 const canvas = byId('table') as HTMLCanvasElement
@@ -36,9 +36,11 @@ let hand = { x: 0, y: 0 },
   endPoint = { x: 0, y: 0 }
 let selected: Point = { x: 0, y: 0 },
   origin: Point = { x: 0, y: 0 }
-let drag: { id: number; x: number; y: number; time: number; phase: Phase } | undefined
+let drag:
+  { id: number; x: number; y: number; time: number; phase: Phase; opening: number } | undefined
 let oldBurns: number[] = []
 let micPending = false
+let micSession = 0
 
 function tell(message: string) {
   clearTimeout(toastTimer)
@@ -69,7 +71,7 @@ function sync() {
 function resize() {
   w = window.innerWidth
   h = window.innerHeight
-  dpr = Math.min(window.devicePixelRatio || 1, 2)
+  dpr = Math.min(window.devicePixelRatio || 1, 2, Math.sqrt(3_000_000 / (w * h)))
   canvas.width = backdrop.width = Math.round(w * dpr)
   canvas.height = backdrop.height = Math.round(h * dpr)
   unit = Math.min(w / 870, h / 970, 1.22)
@@ -89,6 +91,8 @@ function resize() {
   v.addColorStop(1, '#090403ea')
   c.fillStyle = v
   c.fillRect(-0.51, -0.51, 1.02, 1.02)
+  c.setTransform(unit * dpr, 0, 0, unit * dpr, (w * dpr) / 2, cy * dpr)
+  oldBurns.forEach((burn, i) => floorMatch(c, i, burn))
   requestFrame()
 }
 function requestFrame() {
@@ -98,7 +102,7 @@ function approach(value: number, target: number, dt: number) {
   if (reduced || Math.abs(value - target) < 0.001) return target
   return mix(value, target, 1 - Math.exp(-dt * 12))
 }
-function floorMatch(i: number, burn: number, fall = 1, from = hand) {
+function floorMatch(g: CanvasRenderingContext2D, i: number, burn: number, fall = 1, from = hand) {
   const right = i % 2 === 0
   const x = (right ? 1 : -1) * Math.min((w / unit) * 0.38, 470) + (i % 3) * 24 - 24
   const y = 220 + Math.sin(i * 7) * 45
@@ -131,6 +135,7 @@ function draw(now: number) {
       origin = { ...endPoint }
     }
     if (before === 'smoke') {
+      floorMatch(backdrop.getContext('2d')!, oldBurns.length, game.burn)
       oldBurns.push(game.burn)
       hand = { x: 0, y: 0 }
       sound.noise(0.18, 720, 0.45)
@@ -139,14 +144,17 @@ function draw(now: number) {
   }
   const { phase, age, used } = game
   const lit = phase === 'burning'
-  if (sound.blowing(dt, lit) && lit && age > 0.45) {
+  if (before === 'burning' && !lit) sound.setFlame(false)
+  const breath = sound.breath()
+  const puff = lit ? (breath?.strength ?? 0) : 0
+  if (lit && breath?.blown) {
     extinguish()
     return
   }
   const active = lit || phase === 'smoke'
   const pulling = drag?.phase === 'closed' || drag?.phase === 'open'
   const openTarget = phase === 'open' ? 1 : 0
-  if (!pulling) opened = approach(opened, openTarget, dt)
+  if (!pulling) opened = reduced ? openTarget : settle(opened, openTarget, dt)
   ready = approach(ready, ['ready', 'striking'].includes(phase) || active ? 1 : 0, dt)
   light = approach(light, active ? 1 : 0, dt)
   if (phase === 'striking') travel = mix(travel, 1, ease(age / 0.205))
@@ -155,7 +163,6 @@ function draw(now: number) {
   g.setTransform(1, 0, 0, 1, 0, 0)
   g.drawImage(backdrop, 0, 0)
   g.setTransform(unit * dpr, 0, 0, unit * dpr, (w * dpr) / 2, cy * dpr)
-  for (let i = 0; i < oldBurns.length; i++) floorMatch(i, oldBurns[i])
   const geometry = box.draw(g, opened, ready, light, used)
   startPoint = geometry.start
   endPoint = geometry.end
@@ -186,16 +193,22 @@ function draw(now: number) {
     if (lit) {
       g.save()
       g.globalCompositeOperation = 'lighter'
-      halo(g, tipX, tipY, 650, 'rgba(255,123,31,' + (0.31 + 0.035 * Math.sin(age * 32)) + ')')
+      halo(
+        g,
+        tipX,
+        tipY,
+        650,
+        'rgba(255,123,31,' + (0.31 + 0.035 * Math.sin(age * 32)) * (1 - 0.5 * puff) + ')',
+      )
       g.restore()
-      if (Math.random() < dt * 4) sound.noise(0.055, 2300, 0.042)
+      if (Math.random() < dt * 4) sound.noise(0.045, 2300, breath ? 0.009 : 0.042)
     }
     const fall = lit ? 0 : ease((age - 1.2) / 0.65)
     if (fall === 0) stick(g, x, y, angle, 410, burn, lit ? 1 : 1 - age * 0.84)
     else {
-      floorMatch(oldBurns.length, burn, fall, { x, y })
+      floorMatch(g, oldBurns.length, burn, fall, { x, y })
     }
-    if (lit) flame(g, tipX, tipY, age, wind, used.size === 9)
+    if (lit) flame(g, tipX, tipY, age, wind, used.size === 9, puff)
     else if (fall === 0) smoke(g, tipX, tipY, age)
   }
   if (
@@ -204,13 +217,13 @@ function draw(now: number) {
     (phase === 'ready' && (age < 0.5 || travel > 0)) ||
     (opened !== openTarget && !pulling) ||
     ready !== (phase === 'ready' ? 1 : 0) ||
-    light > 0 ||
-    sound.listening()
+    light > 0
   )
     requestFrame()
   else previous = 0
 }
 function extinguish() {
+  sound.setFlame(false)
   game.enter('smoke')
   sound.noise(0.48, 820, 0.36)
   sync()
@@ -218,7 +231,11 @@ function extinguish() {
 function reset() {
   drag = undefined
   game.reset()
-  oldBurns = []
+  sound.setFlame(false)
+  if (oldBurns.length) {
+    oldBurns = []
+    resize()
+  }
   hand = { x: 0, y: 0 }
   travel = 0
   sound.slide()
@@ -258,13 +275,20 @@ canvas.addEventListener('pointerdown', (e) => {
   if (!loaded || drag || e.button !== 0) return
   sound.wake()
   canvas.setPointerCapture(e.pointerId)
-  drag = { id: e.pointerId, x: e.clientX, y: e.clientY, time: performance.now(), phase: game.phase }
+  drag = {
+    id: e.pointerId,
+    x: e.clientX,
+    y: e.clientY,
+    time: performance.now(),
+    phase: game.phase,
+    opening: opened,
+  }
 })
 canvas.addEventListener('pointermove', (e) => {
   if (!drag || drag.id !== e.pointerId || drag.phase !== game.phase) return
   const dx = (e.clientX - drag.x) / unit
-  if (game.phase === 'closed') opened = clamp(Math.abs(dx) / 280)
-  if (game.phase === 'open') opened = clamp(1 - dx / 280)
+  if (game.phase === 'closed') opened = clamp(drag.opening + Math.abs(dx) / 240)
+  if (game.phase === 'open') opened = clamp(drag.opening - dx / 240)
   if (game.phase === 'ready') travel = clamp(dx / 361)
   if (game.phase === 'burning') {
     wind = clamp(-e.movementX * 0.09, -1, 1)
@@ -279,7 +303,10 @@ canvas.addEventListener('pointerup', (e) => {
   if (!drag || drag.id !== e.pointerId) return
   const d = drag
   drag = undefined
-  if (d.phase !== game.phase) return
+  if (d.phase !== game.phase) {
+    requestFrame()
+    return
+  }
   const dx = e.clientX - d.x,
     dist = Math.hypot(dx, e.clientY - d.y)
   if (dist < 10) act((e.clientX - w / 2) / unit, (e.clientY - cy) / unit)
@@ -315,6 +342,7 @@ byId('reset').onclick = () => {
   tell('Nine fresh matches')
 }
 function disableMic() {
+  micSession++
   sound.stopMic()
   micPending = false
   sync()
@@ -324,16 +352,23 @@ mic.onclick = async () => {
     disableMic()
     return
   }
+  const session = ++micSession
   micPending = true
   try {
-    await sound.startMic(disableMic)
-    if (sound.listening()) tell('Mic on · Blow to put out the flame')
+    await sound.startMic(() => {
+      if (session === micSession) disableMic()
+    })
+    if (session !== micSession) return
+    if (sound.listening()) tell('Mic on · Blow near your microphone')
   } catch {
+    if (session !== micSession) return
     disableMic()
     tell('Mic unavailable · Tap to blow out')
   } finally {
-    micPending = false
-    sync()
+    if (session === micSession) {
+      micPending = false
+      sync()
+    }
   }
 }
 const motion = window.DeviceOrientationEvent as
@@ -377,7 +412,15 @@ Promise.all([label.decode(), table.decode()])
     loaded = true
     resize()
     sync()
-    window.addEventListener('resize', resize)
+    let queued = false
+    window.addEventListener('resize', () => {
+      if (queued) return
+      queued = true
+      requestAnimationFrame(() => {
+        queued = false
+        resize()
+      })
+    })
   })
   .catch(() => {
     byId('prompt').textContent = 'Could not load the box. Reload to retry.'

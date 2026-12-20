@@ -71,14 +71,23 @@ export function halo(g: Ctx, x: number, y: number, r: number, colour: string) {
   g.fillStyle = gradient
   g.fillRect(x - r, y - r, 2 * r, 2 * r)
 }
-export function flame(g: Ctx, x: number, y: number, t: number, wind: number, last: boolean) {
+export function flame(
+  g: Ctx,
+  x: number,
+  y: number,
+  t: number,
+  wind: number,
+  last: boolean,
+  puff = 0,
+) {
   if (drawGL === undefined) drawGL = shader() ?? null
   const s =
     (1 + 0.045 * Math.sin(t * 28) + 0.03 * Math.sin(t * 13) + 0.6 * Math.exp(-7 * t)) *
     (last ? 1.18 : 1)
   g.save()
   g.translate(x, y)
-  g.scale(s, s)
+  g.scale(s * (1 - 0.22 * puff), s * (1 - 0.56 * puff))
+  wind = clamp(wind + puff * (0.92 + 0.16 * Math.sin(t * 32)), -1, 1)
   g.globalCompositeOperation = 'lighter'
   halo(g, 0, -46, 365, '#ff600036')
   halo(g, 0, -56, 141, '#ff5e0055')
