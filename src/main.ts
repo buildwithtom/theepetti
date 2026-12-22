@@ -1,6 +1,7 @@
 import './style.css'
 import { Box, clamp, ease, label, mix, stick, table, type Point } from './box'
-import { flame, halo, smoke } from './flame'
+import { MicGuide } from './guide'
+import { flame, halo, smoke, windStrokes } from './flame'
 import * as sound from './audio'
 import { Game, validStrike, type Phase, settle } from './game'
 
@@ -42,19 +43,60 @@ let oldBurns: number[] = []
 let micPending = false
 let micSession = 0
 
+const guideState = new MicGuide()
+const guide = byId('guide')
+const dismiss = byId('dismiss')
+const notice = byId('toast')
+let guideTimer = 0
+let firstBlow = false
+let gust = 0
+
+function hideGuide() {
+  if (guide.hidden || guide.classList.contains('leaving')) return
+  window.clearTimeout(guideTimer)
+  if (document.activeElement === dismiss) mic.focus({ preventScroll: true })
+  guide.classList.add('leaving')
+  guide.setAttribute('inert', '')
+  mic.classList.remove('invite')
+  mic.removeAttribute('aria-describedby')
+  byId('tip-status').textContent = ''
+  window.setTimeout(() => (guide.hidden = true), reduced ? 0 : 300)
+}
+dismiss.onclick = hideGuide
+function offerGuide() {
+  const supported = !!navigator.mediaDevices?.getUserMedia && !!window.AudioContext
+  if (!guideState.shouldShow(game.phase === 'open', supported, sound.listening() || micPending))
+    return
+  tell('')
+  guide.hidden = false
+  mic.classList.add('invite')
+  mic.setAttribute('aria-describedby', 'guide-copy')
+  byId('tip-status').textContent = 'Turn on the mic to blow out the flame.'
+  guideTimer = window.setTimeout(hideGuide, 7500)
+}
 function tell(message: string) {
-  clearTimeout(toastTimer)
-  byId('toast').textContent = message
-  toastTimer = window.setTimeout(() => (byId('toast').textContent = ''), 2500)
+  window.clearTimeout(toastTimer)
+  if (message) hideGuide()
+  notice.textContent = message
+  if (message) {
+    for (const animation of notice.getAnimations?.() ?? []) animation.currentTime = 0
+    toastTimer = window.setTimeout(() => (notice.textContent = ''), 2850)
+  }
 }
 function sync() {
+  if (game.phase === 'closed' || game.phase === 'smoke') hideGuide()
+  if (game.phase === 'open') offerGuide()
+  if (game.phase === 'burning' && firstBlow && sound.listening()) {
+    firstBlow = false
+    tell('Now try blowing…')
+  }
   const remaining = 9 - game.used.size
   const prompts: Record<Phase, string> = {
     closed: 'Slide to open',
     open: remaining === 1 ? 'Take the last match' : 'Pick a match',
     ready: 'Swipe to strike',
     striking: '',
-    burning: sound.listening() ? 'Blow or tap to put out' : 'Tap to blow out',
+    burning: sound.listening() ? 'Blow or tap to put it out' : 'Tap to blow out',
     smoke: '',
     empty: 'Open a fresh box',
   }
@@ -147,6 +189,10 @@ function draw(now: number) {
   if (before === 'burning' && !lit) sound.setFlame(false)
   const breath = sound.breath()
   const puff = lit ? (breath?.strength ?? 0) : 0
+  if (!reduced) {
+    gust = Math.max(gust * Math.exp(-dt * 6), puff)
+    if (lit && breath?.blown) gust = 1
+  }
   if (lit && breath?.blown) {
     extinguish()
     return
@@ -210,6 +256,7 @@ function draw(now: number) {
     }
     if (lit) flame(g, tipX, tipY, age, wind, used.size === 9, puff)
     else if (fall === 0) smoke(g, tipX, tipY, age)
+    if (gust > 0.04) windStrokes(g, tipX, tipY, now / 1000, gust)
   }
   if (
     active ||
@@ -224,12 +271,14 @@ function draw(now: number) {
 }
 function extinguish() {
   sound.setFlame(false)
+  tell('')
   game.enter('smoke')
   sound.noise(0.48, 820, 0.36)
   sync()
 }
 function reset() {
   drag = undefined
+  gust = 0
   game.reset()
   sound.setFlame(false)
   if (oldBurns.length) {
@@ -342,12 +391,17 @@ byId('reset').onclick = () => {
   tell('Nine fresh matches')
 }
 function disableMic() {
+  firstBlow = false
+  gust = 0
   micSession++
   sound.stopMic()
   micPending = false
   sync()
 }
 mic.onclick = async () => {
+  guideState.remember()
+  hideGuide()
+  tell('')
   if (sound.listening() || micPending) {
     disableMic()
     return
@@ -359,11 +413,14 @@ mic.onclick = async () => {
       if (session === micSession) disableMic()
     })
     if (session !== micSession) return
-    if (sound.listening()) tell('Mic on · Blow near your microphone')
+    if (sound.listening()) {
+      firstBlow = true
+      if (game.phase !== 'burning') tell('Mic on. Light a match…')
+    }
   } catch {
     if (session !== micSession) return
     disableMic()
-    tell('Mic unavailable · Tap to blow out')
+    tell('Mic unavailable. Tap to blow out.')
   } finally {
     if (session === micSession) {
       micPending = false
@@ -393,6 +450,8 @@ window.addEventListener('deviceorientation', (e) => {
 document.addEventListener('visibilitychange', () => {
   previous = 0
   if (document.hidden) {
+    hideGuide()
+    tell('')
     cancelAnimationFrame(frameId)
     frameId = 0
     disableMic()
@@ -401,6 +460,10 @@ document.addEventListener('visibilitychange', () => {
 })
 window.addEventListener('pagehide', disableMic)
 window.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape') {
+    hideGuide()
+    return
+  }
   if (e.repeat || e.target instanceof HTMLButtonElement) return
   if (e.key === ' ' || e.key === 'Enter' || e.key === 'ArrowRight') {
     e.preventDefault()

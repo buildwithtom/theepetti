@@ -171,3 +171,31 @@ export function smoke(g: Ctx, x: number, y: number, t: number) {
   }
   g.restore()
 }
+
+// Follow the existing breath envelope. No extra frame loop or mic polling.
+export function windStrokes(g: Ctx, x: number, y: number, time: number, strength: number) {
+  g.save()
+  g.translate(x - 66, y - 54)
+  g.lineCap = 'round'
+  g.strokeStyle = '#ffedcf'
+  g.lineWidth = 3.4
+  for (let i = 0; i < 3; i++) {
+    const phase = (time * 2.25 + i * 0.29) % 1
+    const left = -140 + phase * 105 + i * 6
+    const height = (i - 1) * 21
+    const length = i === 1 ? 120 : 88
+    g.globalAlpha = Math.min(0.86, strength * 1.8) * Math.sin(phase * Math.PI)
+    g.beginPath()
+    g.moveTo(left, height + 3)
+    g.bezierCurveTo(
+      left + 25,
+      height - 9,
+      left + length * 0.67,
+      height + 9,
+      left + length,
+      height - 3,
+    )
+    g.stroke()
+  }
+  g.restore()
+}

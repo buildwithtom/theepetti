@@ -14,6 +14,8 @@ Nine matches in a little box from Cochin. Slide the drawer open, pick a match, t
 - Tap to extinguish it, let it burn down, or enable the microphone and give a short puff towards the phone’s mic. A gentle breath bends the flame.
 - Use the circular arrow for nine fresh matches.
 
+A handwritten note points to the microphone the first time you open the drawer. The browser remembers that you saw the note. Only tapping the microphone requests access.
+
 The instruction below the box is also a button. Space and Enter advance the interaction. Motion, vibration and microphone support depend on your browser and device.
 
 ## Run locally
@@ -39,6 +41,6 @@ The production build is a self-contained `dist/index.html`. Serve it over HTTPS 
 - Three.js projects the box and drawer into Canvas 2D. The inverse transformation maps touches back to individual matches.
 - A GLSL fragment shader animates the flame. Layered Canvas contours take over if WebGL is unavailable.
 - Web Audio generates the sliding, striking and crackling sounds locally. The optional microphone measures sound in 24 ms windows using an AudioWorklet, with an analyser fallback. Detection adapts to background noise and filters out sharp clicks and repeating tones. Gusts, fans and other noisy sounds can still mimic breath. Microphone audio is never recorded or uploaded. Input stops when the tab is hidden.
-- The tiger label and walnut texture were generated for this project. Fraunces, Noto Serif Malayalam and IBM Plex Mono are bundled locally through Fontsource.
+- The tiger label and walnut texture were generated for this project. Kalam, Noto Serif Malayalam and Special Elite are bundled locally through Fontsource.
 
 See [third-party notices](THIRD_PARTY_NOTICES.txt) for license information.

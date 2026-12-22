@@ -288,10 +288,10 @@ export class Box {
         g.lineWidth = 3
         g.beginPath()
         g.moveTo(155, 69)
-        g.lineTo(449, 69)
+        g.quadraticCurveTo(283, 60, 449, 69)
         g.moveTo(431, 51)
-        g.lineTo(450, 69)
-        g.lineTo(431, 87)
+        g.quadraticCurveTo(439, 62, 450, 69)
+        g.quadraticCurveTo(438, 77, 431, 87)
         g.stroke()
       }
     })
