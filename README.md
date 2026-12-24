@@ -4,11 +4,23 @@
 
 Nine matches in a little box from Cochin. Slide the drawer open, pick a match, then strike it against the rough edge. Save one for the end.
 
-<img src="./src/assets/label.webp" width="480" alt="Theepetti No. 9, a vintage tiger label with palms and a red sunburst">
+<img src="./src/assets/label.webp" width="30%" alt="Theepetti No. 9, a vintage tiger label with palms and a red sunburst">
+<img src="./src/assets/heavy.webp" width="30%" alt="Heavy, a decorated red Kerala goods lorry">
+<img src="./src/assets/minnal.webp" width="30%" alt="Minnal, lightning over a striped lighthouse">
+
+## The collection
+
+Choose any of the three labels at the bottom of the table. You can switch even as a match burns. The burn continues, the count stays the same and spent matches keep their original wood. The browser remembers the last box you picked when local storage is available.
+
+| Box | Matches | Striker | Flame |
+| --- | --- | --- | --- |
+| Tiger | Classic red tips and pale wood | Brown crosshatch | Gold |
+| Heavy | Thick, long sticks with amber heads | Tyre tread | Wide orange flame |
+| Minnal | Slim, short sticks with blue heads | Dotted navy strip | Tall electric blue flame |
 
 ## Play
 
-- Swipe the box open or tap it. Pick any remaining red tip.
+- Swipe the box open or tap it. Pick any remaining match.
 - Swipe quickly to the right. A slow strike lets you try again with the same match.
 - Drag a burning match to move it. Its flame follows the wood as it chars.
 - Tap to extinguish it, let it burn down, or enable the microphone and give a short puff towards the phone’s mic. A gentle breath bends the flame.
@@ -41,6 +53,6 @@ The production build is a self-contained `dist/index.html`. Serve it over HTTPS 
 - Three.js projects the box and drawer into Canvas 2D. The inverse transformation maps touches back to individual matches.
 - A GLSL fragment shader animates the flame. Layered Canvas contours take over if WebGL is unavailable.
 - Web Audio generates the sliding, striking and crackling sounds locally. The optional microphone measures sound in 24 ms windows using an AudioWorklet, with an analyser fallback. Detection adapts to background noise and filters out sharp clicks and repeating tones. Gusts, fans and other noisy sounds can still mimic breath. Microphone audio is never recorded or uploaded. Input stops when the tab is hidden.
-- The tiger label and walnut texture were generated for this project. Kalam, Noto Serif Malayalam and Special Elite are bundled locally through Fontsource.
+- The three labels and walnut texture were generated for this project. Kalam, Noto Serif Malayalam and Special Elite are bundled locally through Fontsource.
 
 See [third-party notices](THIRD_PARTY_NOTICES.txt) for license information.

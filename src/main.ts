@@ -1,5 +1,6 @@
 import './style.css'
-import { Box, clamp, ease, label, mix, stick, table, type Point } from './box'
+import { Box, clamp, ease, labels, mix, stick, table, type Point } from './box'
+import { themes, themeIds, readTheme, rememberTheme, charDistance, type ThemeId } from './themes'
 import { MicGuide } from './guide'
 import { flame, halo, smoke, windStrokes } from './flame'
 import * as sound from './audio'
@@ -39,7 +40,43 @@ let selected: Point = { x: 0, y: 0 },
   origin: Point = { x: 0, y: 0 }
 let drag:
   { id: number; x: number; y: number; time: number; phase: Phase; opening: number } | undefined
-let oldBurns: number[] = []
+let oldBurns: { burn: number; id: ThemeId }[] = []
+let themeId = readTheme()
+const collection = byId('collection')
+const choices = themeIds.map((id) => {
+  const choice = document.createElement('button')
+  choice.type = 'button'
+  choice.disabled = true
+  choice.title = themes[id].name + ' matchbox'
+  const art = labels[id]
+  art.alt = ''
+  art.draggable = false
+  const name = document.createElement('span')
+  name.textContent = themes[id].name
+  choice.append(art, name)
+  choice.onclick = () => {
+    if (id === themeId) return
+    themeId = id
+    rememberTheme(id)
+    updateCollection()
+    requestFrame()
+  }
+  collection.append(choice)
+  return choice
+})
+function updateCollection() {
+  const theme = themes[themeId]
+  choices.forEach((choice, i) =>
+    choice.setAttribute('aria-pressed', String(themeIds[i] === themeId)),
+  )
+  document.documentElement.style.setProperty('--tip', theme.head[1])
+  document.documentElement.style.setProperty('--accent', theme.fire.spark)
+  canvas.setAttribute(
+    'aria-label',
+    theme.name + ' matchbox. Use the button below or press Space to play.',
+  )
+}
+updateCollection()
 let micPending = false
 let micSession = 0
 
@@ -117,7 +154,13 @@ function resize() {
   canvas.width = backdrop.width = Math.round(w * dpr)
   canvas.height = backdrop.height = Math.round(h * dpr)
   unit = Math.min(w / 870, h / 970, 1.22)
-  cy = h * (w < 721 && h > 520 ? 0.465 : 0.48)
+  cy = h * 0.48
+  if (w < 721 && h > 520) {
+    // Keep even the longest handle clear of the stacked controls on short phones.
+    const limit = byId('stock').getBoundingClientRect().top - 12
+    cy = clamp(limit - 388 * unit, 0.42 * h, 0.465 * h)
+    unit = Math.min(unit, (limit - cy) / 388)
+  }
   const c = backdrop.getContext('2d')!
   c.scale(dpr, dpr)
   c.translate(w / 2, h / 2)
@@ -134,7 +177,7 @@ function resize() {
   c.fillStyle = v
   c.fillRect(-0.51, -0.51, 1.02, 1.02)
   c.setTransform(unit * dpr, 0, 0, unit * dpr, (w * dpr) / 2, cy * dpr)
-  oldBurns.forEach((burn, i) => floorMatch(c, i, burn))
+  oldBurns.forEach(({ burn, id }, i) => floorMatch(c, i, burn, id))
   requestFrame()
 }
 function requestFrame() {
@@ -144,7 +187,15 @@ function approach(value: number, target: number, dt: number) {
   if (reduced || Math.abs(value - target) < 0.001) return target
   return mix(value, target, 1 - Math.exp(-dt * 12))
 }
-function floorMatch(g: CanvasRenderingContext2D, i: number, burn: number, fall = 1, from = hand) {
+function floorMatch(
+  g: CanvasRenderingContext2D,
+  i: number,
+  burn: number,
+  id: ThemeId,
+  fall = 1,
+  from = hand,
+) {
+  const theme = themes[id]
   const right = i % 2 === 0
   const x = (right ? 1 : -1) * Math.min((w / unit) * 0.38, 470) + (i % 3) * 24 - 24
   const y = 220 + Math.sin(i * 7) * 45
@@ -156,10 +207,11 @@ function floorMatch(g: CanvasRenderingContext2D, i: number, burn: number, fall =
   g.shadowBlur = 7 * unit
   stick(
     g,
+    theme,
     mix(from.x, x, fall),
     mix(from.y, y, fall),
     mix(1.3, angle, fall),
-    mix(410, len, fall),
+    mix(theme.length, (len * theme.length) / 410, fall),
     burn,
   )
   g.restore()
@@ -177,8 +229,8 @@ function draw(now: number) {
       origin = { ...endPoint }
     }
     if (before === 'smoke') {
-      floorMatch(backdrop.getContext('2d')!, oldBurns.length, game.burn)
-      oldBurns.push(game.burn)
+      floorMatch(backdrop.getContext('2d')!, oldBurns.length, game.burn, themeId)
+      oldBurns.push({ burn: game.burn, id: themeId })
       hand = { x: 0, y: 0 }
       sound.noise(0.18, 720, 0.45)
     }
@@ -209,7 +261,8 @@ function draw(now: number) {
   g.setTransform(1, 0, 0, 1, 0, 0)
   g.drawImage(backdrop, 0, 0)
   g.setTransform(unit * dpr, 0, 0, unit * dpr, (w * dpr) / 2, cy * dpr)
-  const geometry = box.draw(g, opened, ready, light, used)
+  const theme = themes[themeId]
+  const geometry = box.draw(g, themeId, opened, ready, light, used)
   startPoint = geometry.start
   endPoint = geometry.end
   if (phase === 'open') selected = geometry.pick
@@ -225,13 +278,20 @@ function draw(now: number) {
     g.shadowColor = '#120601ad'
     g.shadowBlur = 18
     g.shadowOffsetY = 14 * unit
-    stick(g, x, y, mix(-0.2, 1.11 + travel * 0.55, t), mix(382, 410, t))
+    stick(
+      g,
+      theme,
+      x,
+      y,
+      mix(-0.2, 1.11 + travel * 0.55, t),
+      mix(382 * theme.width, theme.length, t),
+    )
     g.restore()
   } else if (active) {
     const p = lit && !reduced ? ease(age / 0.38) : 1
     const angle = 1.34
     const burn = Math.max(0.001, game.burn)
-    const charLength = (burn * 430 * 410) / 510
+    const charLength = charDistance(theme, burn)
     const x = mix(origin.x, -44 + hand.x, p),
       y = mix(origin.y, -70 + hand.y - 185 * burn, p)
     const tipX = x + Math.cos(angle) * charLength,
@@ -244,17 +304,21 @@ function draw(now: number) {
         tipX,
         tipY,
         650,
-        'rgba(255,123,31,' + (0.31 + 0.035 * Math.sin(age * 32)) * (1 - 0.5 * puff) + ')',
+        'rgba(' +
+          theme.fire.room +
+          ',' +
+          (0.31 + 0.035 * Math.sin(age * 32)) * (1 - 0.5 * puff) +
+          ')',
       )
       g.restore()
       if (Math.random() < dt * 4) sound.noise(0.045, 2300, breath ? 0.009 : 0.042)
     }
     const fall = lit ? 0 : ease((age - 1.2) / 0.65)
-    if (fall === 0) stick(g, x, y, angle, 410, burn, lit ? 1 : 1 - age * 0.84)
+    if (fall === 0) stick(g, theme, x, y, angle, theme.length, burn, lit ? 1 : 1 - age * 0.84)
     else {
-      floorMatch(g, oldBurns.length, burn, fall, { x, y })
+      floorMatch(g, oldBurns.length, burn, themeId, fall, { x, y })
     }
-    if (lit) flame(g, tipX, tipY, age, wind, used.size === 9, puff)
+    if (lit) flame(g, theme.fire, tipX, tipY, age, wind, used.size === 9, puff)
     else if (fall === 0) smoke(g, tipX, tipY, age)
     if (gust > 0.04) windStrokes(g, tipX, tipY, now / 1000, gust)
   }
@@ -338,7 +402,7 @@ canvas.addEventListener('pointermove', (e) => {
   const dx = (e.clientX - drag.x) / unit
   if (game.phase === 'closed') opened = clamp(drag.opening + Math.abs(dx) / 240)
   if (game.phase === 'open') opened = clamp(drag.opening - dx / 240)
-  if (game.phase === 'ready') travel = clamp(dx / 361)
+  if (game.phase === 'ready') travel = clamp(dx / (361 * themes[themeId].width))
   if (game.phase === 'burning') {
     wind = clamp(-e.movementX * 0.09, -1, 1)
     hand = {
@@ -367,7 +431,7 @@ canvas.addEventListener('pointerup', (e) => {
       sync()
     } else act((d.x - w / 2) / unit, (d.y - cy) / unit)
   } else if (d.phase === 'ready') {
-    if (validStrike(dx, performance.now() - d.time, 600 * unit)) act()
+    if (validStrike(dx, performance.now() - d.time, 600 * unit * themes[themeId].width)) act()
     else {
       sound.noise(0.17, 3900, 0.18)
       tell(dx < 0 ? 'Strike to the right' : 'Try a quicker swipe')
@@ -470,8 +534,21 @@ window.addEventListener('keydown', (e) => {
     act()
   }
 })
-Promise.all([label.decode(), table.decode()])
-  .then(() => {
+// Only wait for the selected label and table before enabling play.
+const decoded = themeIds.map((id) =>
+  labels[id].decode().then(
+    () => true,
+    () => false,
+  ),
+)
+Promise.all([decoded[themeIds.indexOf(themeId)], table.decode()])
+  .then(([ok]) => {
+    if (!ok) throw new Error('Could not decode label')
+    decoded.forEach((task, i) =>
+      task.then((ready) => {
+        choices[i].disabled = !ready
+      }),
+    )
     loaded = true
     resize()
     sync()

@@ -1,10 +1,21 @@
 import { Matrix4, Vector3 } from 'three'
+import { themes, type Theme, type ThemeId } from './themes'
+import heavyURL from './assets/heavy.webp'
+import minnalURL from './assets/minnal.webp'
 import labelURL from './assets/label.webp'
 import tableURL from './assets/walnut.webp'
 
-export const label = new Image(),
-  table = new Image()
-label.src = labelURL
+function artwork(src: string) {
+  const image = new Image()
+  image.src = src
+  return image
+}
+export const labels = {
+  tiger: artwork(labelURL),
+  heavy: artwork(heavyURL),
+  minnal: artwork(minnalURL),
+}
+export const table = new Image()
 table.src = tableURL
 type Context = CanvasRenderingContext2D
 export type Point = { x: number; y: number }
@@ -13,28 +24,51 @@ export const clamp = (v: number, a = 0, b = 1) => Math.max(a, Math.min(v, b))
 export const ease = (v: number) => clamp(v) ** 2 * (3 - 2 * clamp(v))
 
 // Grain is baked once. Nothing on the cardboard shimmers when the tray moves.
-function surface(striker: boolean) {
+function surface(striker?: Theme) {
   const canvas = document.createElement('canvas')
   canvas.width = 1200
   canvas.height = 280
   const g = canvas.getContext('2d')!
-  g.fillStyle = striker ? '#d9b881' : '#c8a371'
+  g.fillStyle = striker?.paper ?? '#c8a371'
   g.fillRect(0, 0, 1200, 280)
   if (striker) {
-    g.fillStyle = '#512818'
+    g.fillStyle = striker.grit
     g.fillRect(20, 20, 1160, 240)
-    g.strokeStyle = '#b27954'
-    g.lineWidth = 2.5
-    g.beginPath()
-    for (let i = -240; i < 1400; i += 18) {
-      g.moveTo(i, 20)
-      g.lineTo(i + 160, 260)
-      g.moveTo(i, 20)
-      g.lineTo(i - 160, 260)
-    }
     g.save()
     g.clip(new Path2D('M20 20H1180V260H20Z'))
-    g.stroke()
+    g.strokeStyle = striker.ink
+    if (striker.striker === 'tread') {
+      // Paired grooves like the tread of a lorry tyre.
+      g.lineWidth = 14
+      g.beginPath()
+      for (let x = -40; x < 1200; x += 58) {
+        for (const side of [-1, 1]) {
+          g.moveTo(x, 140 + side * 120)
+          g.lineTo(x + 52, 140 + side * 43)
+          g.lineTo(x + 52, 140 + side * 14)
+        }
+      }
+      g.stroke()
+    } else if (striker.striker === 'dots') {
+      g.fillStyle = striker.ink
+      g.beginPath()
+      for (let i = 0; i < 8; i++)
+        for (let x = 28 + (i % 2) * 17; x < 1180; x += 34) {
+          g.moveTo(x + 9, 35 + i * 30)
+          g.arc(x, 35 + i * 30, 9, 0, Math.PI * 2)
+        }
+      g.fill()
+    } else {
+      g.lineWidth = 2.5
+      g.beginPath()
+      for (let i = -240; i < 1400; i += 18) {
+        g.moveTo(i, 20)
+        g.lineTo(i + 160, 260)
+        g.moveTo(i, 20)
+        g.lineTo(i - 160, 260)
+      }
+      g.stroke()
+    }
     g.restore()
   }
   const pixels = g.getImageData(0, 0, 1200, 280)
@@ -51,11 +85,11 @@ function surface(striker: boolean) {
   g.fillRect(0, 0, 1200, 280)
   return canvas
 }
-const sandpaper = surface(true),
-  cardboard = surface(false)
+const cardboard = surface()
 
 export function stick(
   g: Context,
+  theme: Theme,
   x: number,
   y: number,
   angle: number,
@@ -66,7 +100,7 @@ export function stick(
   g.save()
   g.translate(x, y)
   g.rotate(angle)
-  g.scale(len / 510, len / 510)
+  g.scale(len / 510, (len / 510) * theme.thickness)
   // Shadow the silhouette once. Blurring every grain fleck individually
   // dominated the draw cost on mobile, especially with nine exposed heads.
   if (g.shadowBlur > 0) {
@@ -80,8 +114,7 @@ export function stick(
   }
   const edge = burn * 430
   const wood = g.createLinearGradient(0, -11, 0, 11)
-  for (const [i, c] of ['#fff2ca', '#e9c796', '#c69a66', '#a67344', '#6a4025'].entries())
-    wood.addColorStop(i / 4, c)
+  for (const [i, c] of theme.wood.entries()) wood.addColorStop(i / 4, c)
   g.fillStyle = wood
   g.fillRect(0, -11, 510, 22)
   for (let i = 0; i < 10; i++) {
@@ -90,6 +123,14 @@ export function stick(
   }
   g.fillStyle = '#6c3a23'
   g.fillRect(507, -11, 3, 22)
+  if (theme.striker !== 'mesh') {
+    // A pair of dipped bands near the grip.
+    g.fillStyle = theme.head[2]
+    g.fillRect(447, -11, 8, 22)
+    g.fillRect(462, -11, 16, 22)
+    g.fillStyle = theme.head[1]
+    g.fillRect(462, -9, 16, 9)
+  }
   if (burn > 0) {
     const char = g.createLinearGradient(edge - 20, 0, edge + 28, 0)
     char.addColorStop(0, '#211c19')
@@ -103,10 +144,13 @@ export function stick(
       g.fillRect(i, -10 + ((i * 13) % 17), 5, 3)
     }
   }
+  g.save()
+  // A broad shaft still needs distinct, individually selectable heads in the tray.
+  if (theme.thickness > 1) g.scale(1.1, 1 / theme.thickness)
   const head = g.createRadialGradient(-8, -8, 1, 0, 0, 26)
-  head.addColorStop(0, burn ? '#73645a' : '#ff7950')
-  head.addColorStop(0.42, burn ? '#372f2a' : '#bf2c16')
-  head.addColorStop(0.82, burn ? '#1a1411' : '#701409')
+  head.addColorStop(0, burn ? '#73645a' : theme.head[0])
+  head.addColorStop(0.42, burn ? '#372f2a' : theme.head[1])
+  head.addColorStop(0.82, burn ? '#1a1411' : theme.head[2])
   head.addColorStop(1, '#320f07')
   g.fillStyle = head
   g.beginPath()
@@ -119,10 +163,11 @@ export function stick(
     g.fillStyle = i % 3 ? '#250b0844' : '#ffedc93a'
     g.fillRect(r * Math.cos(i * 5), r * Math.sin(i * 5), 1.8, 1.8)
   }
+  g.restore()
   if (ember) {
     g.globalAlpha = clamp(ember)
-    g.fillStyle = '#ff6427'
-    g.shadowColor = '#ff4b05'
+    g.fillStyle = theme.fire.ember
+    g.shadowColor = theme.fire.halo
     g.shadowBlur = 15
     g.beginPath()
     g.ellipse(edge, 0, 5, 11, 0, 0, Math.PI * 2)
@@ -133,16 +178,17 @@ export function stick(
 
 // Reuse the same unburned sprite for every slot. The jitter and tilt
 // still belong to each match, and selection uses the live projection.
-const matchSprite = document.createElement('canvas')
-matchSprite.width = 1136
-matchSprite.height = 152
-{
+function makeSprite(theme: Theme) {
+  const matchSprite = document.createElement('canvas')
+  matchSprite.width = 1136
+  matchSprite.height = 152
   const c = matchSprite.getContext('2d')!
   c.scale(2, 2)
   c.shadowColor = '#180900ee'
   c.shadowBlur = 16
   c.shadowOffsetY = 10
-  stick(c, 37, 36, 0, 503)
+  stick(c, theme, 37, 36, 0, 503)
+  return matchSprite
 }
 
 // A soft contact shadow in local table coordinates travels with the drawer.
@@ -166,6 +212,17 @@ shadow.height = 680
 }
 
 export class Box {
+  private materials = new Map<
+    ThemeId,
+    { sandpaper: HTMLCanvasElement; matchSprite: HTMLCanvasElement }
+  >()
+  private material(id: ThemeId) {
+    const found = this.materials.get(id)
+    if (found) return found
+    const pair = { sandpaper: surface(themes[id]), matchSprite: makeSprite(themes[id]) }
+    this.materials.set(id, pair)
+    return pair
+  }
   private matrix = new Matrix4()
   private inverse = new Matrix4()
   private local = (x: number, y: number, z: number) =>
@@ -184,21 +241,25 @@ export class Box {
       }
     return index
   }
-  draw(g: Context, opening: number, ready: number, lit: number, used: Set<number>) {
-    const scale = 1 - 0.24 * opening - 0.12 * ready - 0.32 * lit
+  draw(g: Context, id: ThemeId, opening: number, ready: number, lit: number, used: Set<number>) {
+    const { width, height, depth } = themes[id]
+    const { sandpaper, matchSprite } = this.material(id)
+    const scale =
+      (1 - 0.24 * opening - 0.12 * ready - 0.32 * lit) / mix(1, Math.max(1, width), opening)
     const pitch = 0.55 + 0.15 * ready
     const drawer = 16 + opening * 356
     const yaw = 0.31 - 0.255 * ready + 0.28 * lit
     // Orthographic projection. Local +Y is height and +Z faces the striker.
     this.matrix
       .makeTranslation(
-        drawer * scale * 0.48 - 280 * lit,
+        drawer * scale * width * 0.48 - 280 * lit,
         36 - ready * 148 - lit * 60 - opening * 37,
         0,
       )
       .scale(new Vector3(scale, -scale, scale))
       .multiply(new Matrix4().makeRotationX(Math.acos(pitch)))
       .multiply(new Matrix4().makeRotationY(yaw))
+      .scale(new Vector3(width, height, depth))
     this.inverse.copy(this.matrix).invert()
     const plane = (
       x: number,
@@ -284,7 +345,9 @@ export class Box {
       g.fillStyle = '#ffdf9f'
       g.fillRect(0, 0, 600, 3)
       if (ready > 0.7 && lit < 0.1) {
-        g.strokeStyle = '#ffd698'
+        g.strokeStyle = '#fff0c6'
+        g.shadowColor = '#000'
+        g.shadowBlur = 3
         g.lineWidth = 3
         g.beginPath()
         g.moveTo(155, 69)
@@ -299,7 +362,7 @@ export class Box {
       g.beginPath()
       g.roundRect(0, 0, 600, 401, 5)
       g.clip()
-      g.drawImage(label, 0, 0, 600, 401)
+      g.drawImage(labels[id], 0, 0, 600, 401)
       const light = g.createLinearGradient(10, 0, 520, 400)
       light.addColorStop(0, '#ffe4a018')
       light.addColorStop(0.45, '#9b480000')

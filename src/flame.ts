@@ -1,8 +1,10 @@
+import type { Theme } from './themes'
 import { clamp, ease } from './box'
 type Ctx = CanvasRenderingContext2D
 const fragment = `
 precision highp float;
 uniform float t,wind;
+uniform vec3 edge,body;
 varying vec2 uv;
 float hash(vec2 p){return fract(sin(dot(p,vec2(35.1,92.7)))*1327.324);}
 float noise(vec2 p){
@@ -21,7 +23,7 @@ void main(){
  float mask=smoothstep(-.065,.05,p.y)*(1.-smoothstep(.57,.82,p.y));
  float glow=exp(-abs(d)*18.)*.46;
  float alpha=clamp(smoothstep(-.01,.014,d)+glow,0.,1.)*mask;
- vec3 rgb=mix(vec3(1.,.23,.015),vec3(1.,.72,.09),smoothstep(-.03,.034,d));
+ vec3 rgb=mix(edge,body,smoothstep(-.03,.034,d));
  rgb=mix(rgb,vec3(1.,.99,.83),smoothstep(.014,.075,d));
  rgb=mix(rgb,vec3(.36,.42,1.),1.-smoothstep(-.024,.095,p.y));
  gl_FragColor=vec4(rgb,alpha);
@@ -54,11 +56,15 @@ function shader() {
   gl.enableVertexAttribArray(pos)
   gl.vertexAttribPointer(pos, 2, gl.FLOAT, false, 0, 0)
   const time = gl.getUniformLocation(program, 't'),
-    wind = gl.getUniformLocation(program, 'wind')
-  return (t: number, w: number) => {
+    wind = gl.getUniformLocation(program, 'wind'),
+    edge = gl.getUniformLocation(program, 'edge'),
+    body = gl.getUniformLocation(program, 'body')
+  return (t: number, w: number, fire: Theme['fire']) => {
     if (gl.isContextLost()) return
     gl.uniform1f(time, t)
     gl.uniform1f(wind, w)
+    gl.uniform3f(edge, fire.edge[0], fire.edge[1], fire.edge[2])
+    gl.uniform3f(body, fire.body[0], fire.body[1], fire.body[2])
     gl.drawArrays(gl.TRIANGLES, 0, 3)
     return canvas
   }
@@ -67,12 +73,17 @@ let drawGL: ReturnType<typeof shader> | null
 export function halo(g: Ctx, x: number, y: number, r: number, colour: string) {
   const gradient = g.createRadialGradient(x, y, 0, x, y, r)
   gradient.addColorStop(0, colour)
-  gradient.addColorStop(1, '#ff6e0000')
+  gradient.addColorStop(1, 'transparent')
   g.fillStyle = gradient
   g.fillRect(x - r, y - r, 2 * r, 2 * r)
 }
+function layerColor(rgb: readonly number[], k: number, alpha: number) {
+  const channel = (c: number) => Math.round(255 * (c + (1 - c) * k))
+  return `rgba(${channel(rgb[0])},${channel(rgb[1])},${channel(rgb[2])},${alpha})`
+}
 export function flame(
   g: Ctx,
+  fire: Theme['fire'],
   x: number,
   y: number,
   t: number,
@@ -86,12 +97,12 @@ export function flame(
     (last ? 1.18 : 1)
   g.save()
   g.translate(x, y)
-  g.scale(s * (1 - 0.22 * puff), s * (1 - 0.56 * puff))
+  g.scale(fire.width * s * (1 - 0.22 * puff), fire.height * s * (1 - 0.56 * puff))
   wind = clamp(wind + puff * (0.92 + 0.16 * Math.sin(t * 32)), -1, 1)
   g.globalCompositeOperation = 'lighter'
-  halo(g, 0, -46, 365, '#ff600036')
-  halo(g, 0, -56, 141, '#ff5e0055')
-  const frame = drawGL?.(t, wind)
+  halo(g, 0, -46, 365, fire.halo + '36')
+  halo(g, 0, -56, 141, fire.halo + '55')
+  const frame = drawGL?.(t, wind, fire)
   if (frame) g.drawImage(frame, -149, -264, 298, 300)
   else {
     // Build a continuous column of warm air with overlapping translucent contours.
@@ -105,15 +116,9 @@ export function flame(
       const length = height * (1 - 0.69 * k)
       const ramp = g.createLinearGradient(0, 15, 0, -length)
       ramp.addColorStop(0, 'rgba(82,104,235,.06)')
-      ramp.addColorStop(
-        0.23,
-        'rgba(255,' + (104 + Math.round(150 * k)) + ',' + Math.round(222 * k * k) + ',.19)',
-      )
-      ramp.addColorStop(
-        0.78,
-        'rgba(255,' + (65 + Math.round(190 * k)) + ',' + Math.round(216 * k * k) + ',.11)',
-      )
-      ramp.addColorStop(1, '#f5310000')
+      ramp.addColorStop(0.23, layerColor(fire.body, k, 0.19))
+      ramp.addColorStop(0.78, layerColor(fire.edge, k, 0.11))
+      ramp.addColorStop(1, fire.halo + '00')
       g.fillStyle = ramp
       g.beginPath()
       for (let j = 0; j <= 64; j++) {
@@ -127,7 +132,7 @@ export function flame(
       g.fill()
     }
     g.globalCompositeOperation = 'lighter'
-    halo(g, 0, -42, 62, '#ffae5388')
+    halo(g, 0, -42, 62, fire.core + '88')
   }
   for (let i = 0; i < (last ? 120 : 25); i++) {
     const a = i * 2.4,
@@ -142,8 +147,8 @@ export function flame(
       g.globalAlpha = ease(age) * Math.sin(phase * Math.PI) ** 2
     } else g.globalAlpha = clamp(1 - age * 1.65)
     if (g.globalAlpha > 0.01) {
-      halo(g, dx, dy, 13, '#ffa82c9a')
-      g.fillStyle = '#ffe290'
+      halo(g, dx, dy, 13, fire.core + '9a')
+      g.fillStyle = fire.spark
       g.fillRect(dx - 1.5, dy - 1.5, 3, 4)
     }
   }
