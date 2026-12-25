@@ -1,7 +1,7 @@
 import './style.css'
 import { Box, clamp, ease, labels, mix, stick, table, type Point } from './box'
 import { themes, themeIds, readTheme, rememberTheme, charDistance, type ThemeId } from './themes'
-import { MicGuide } from './guide'
+import { micCue, micStatus } from './guide'
 import { flame, halo, smoke, windStrokes } from './flame'
 import * as sound from './audio'
 import { Game, validStrike, type Phase, settle } from './game'
@@ -80,40 +80,23 @@ updateCollection()
 let micPending = false
 let micSession = 0
 
-const guideState = new MicGuide()
-const guide = byId('guide')
-const dismiss = byId('dismiss')
 const notice = byId('toast')
-let guideTimer = 0
 let firstBlow = false
 let gust = 0
-
-function hideGuide() {
-  if (guide.hidden || guide.classList.contains('leaving')) return
-  window.clearTimeout(guideTimer)
-  if (document.activeElement === dismiss) mic.focus({ preventScroll: true })
-  guide.classList.add('leaving')
-  guide.setAttribute('inert', '')
-  mic.classList.remove('invite')
-  mic.removeAttribute('aria-describedby')
-  byId('tip-status').textContent = ''
-  window.setTimeout(() => (guide.hidden = true), reduced ? 0 : 300)
-}
-dismiss.onclick = hideGuide
-function offerGuide() {
+let micBlocked = false
+function syncMic() {
   const supported = !!navigator.mediaDevices?.getUserMedia && !!window.AudioContext
-  if (!guideState.shouldShow(game.phase === 'open', supported, sound.listening() || micPending))
-    return
-  tell('')
-  guide.hidden = false
-  mic.classList.add('invite')
-  mic.setAttribute('aria-describedby', 'guide-copy')
-  byId('tip-status').textContent = 'Turn on the mic to blow out the flame.'
-  guideTimer = window.setTimeout(hideGuide, 7500)
+  const state = micStatus(supported, micPending, sound.listening(), micBlocked)
+  const copy = micCue(state)
+  mic.dataset.state = state
+  mic.setAttribute('aria-pressed', String(state === 'on'))
+  mic.setAttribute('aria-busy', String(state === 'pending'))
+  mic.toggleAttribute('disabled', state === 'unavailable')
+  byId('mic-copy').textContent = copy
+  byId('mic-hint').hidden = !copy
 }
 function tell(message: string) {
   window.clearTimeout(toastTimer)
-  if (message) hideGuide()
   notice.textContent = message
   if (message) {
     for (const animation of notice.getAnimations?.() ?? []) animation.currentTime = 0
@@ -121,8 +104,7 @@ function tell(message: string) {
   }
 }
 function sync() {
-  if (game.phase === 'closed' || game.phase === 'smoke') hideGuide()
-  if (game.phase === 'open') offerGuide()
+  syncMic()
   if (game.phase === 'burning' && firstBlow && sound.listening()) {
     firstBlow = false
     tell('Now try blowing…')
@@ -133,7 +115,7 @@ function sync() {
     open: remaining === 1 ? 'Take the last match' : 'Pick a match',
     ready: 'Swipe to strike',
     striking: '',
-    burning: sound.listening() ? 'Blow or tap to put it out' : 'Tap to blow out',
+    burning: sound.listening() ? 'Blow or tap to put it out' : 'Tap to put it out',
     smoke: '',
     empty: 'Open a fresh box',
   }
@@ -143,7 +125,6 @@ function sync() {
   byId('count').textContent = '0' + remaining + ' / 09'
   byId('stock').setAttribute('aria-label', remaining + ' matches left')
   for (let i = 0; i < 9; i++) sticks.children[i].classList.toggle('spent', i >= remaining)
-  mic.setAttribute('aria-pressed', String(sound.listening()))
   byId('sound').setAttribute('aria-pressed', String(!sound.muted))
   requestFrame()
 }
@@ -463,8 +444,6 @@ function disableMic() {
   sync()
 }
 mic.onclick = async () => {
-  guideState.remember()
-  hideGuide()
   tell('')
   if (sound.listening() || micPending) {
     disableMic()
@@ -472,6 +451,8 @@ mic.onclick = async () => {
   }
   const session = ++micSession
   micPending = true
+  micBlocked = false
+  syncMic()
   try {
     await sound.startMic(() => {
       if (session === micSession) disableMic()
@@ -481,10 +462,11 @@ mic.onclick = async () => {
       firstBlow = true
       if (game.phase !== 'burning') tell('Mic on. Light a match…')
     }
-  } catch {
+  } catch (error) {
     if (session !== micSession) return
+    micBlocked = error instanceof DOMException && error.name === 'NotAllowedError'
     disableMic()
-    tell('Mic unavailable. Tap to blow out.')
+    if (!micBlocked) tell('Could not start the mic. Tap to retry.')
   } finally {
     if (session === micSession) {
       micPending = false
@@ -514,7 +496,6 @@ window.addEventListener('deviceorientation', (e) => {
 document.addEventListener('visibilitychange', () => {
   previous = 0
   if (document.hidden) {
-    hideGuide()
     tell('')
     cancelAnimationFrame(frameId)
     frameId = 0
@@ -524,10 +505,6 @@ document.addEventListener('visibilitychange', () => {
 })
 window.addEventListener('pagehide', disableMic)
 window.addEventListener('keydown', (e) => {
-  if (e.key === 'Escape') {
-    hideGuide()
-    return
-  }
   if (e.repeat || e.target instanceof HTMLButtonElement) return
   if (e.key === ' ' || e.key === 'Enter' || e.key === 'ArrowRight') {
     e.preventDefault()

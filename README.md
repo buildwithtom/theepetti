@@ -1,10 +1,10 @@
-# Theepetti · തീപ്പെട്ടി
+# Theepetti
 
 [Play on GitHub Pages](https://buildwithtom.github.io/theepetti/)
 
 Nine matches in a little box from Cochin. Slide the drawer open, pick a match, then strike it against the rough edge. Save one for the end.
 
-<img src="./src/assets/label.webp" width="30%" alt="Theepetti No. 9, a vintage tiger label with palms and a red sunburst">
+<img src="./src/assets/label.webp" width="30%" alt="Tiger No. 9, a vintage tiger label with palms and a red sunburst">
 <img src="./src/assets/heavy.webp" width="30%" alt="Heavy, a decorated red Kerala goods lorry">
 <img src="./src/assets/minnal.webp" width="30%" alt="Minnal, lightning over a striped lighthouse">
 
@@ -26,7 +26,7 @@ Choose any of the three labels at the bottom of the table. You can switch even a
 - Tap to extinguish it, let it burn down, or enable the microphone and give a short puff towards the phone’s mic. A gentle breath bends the flame.
 - Use the circular arrow for nine fresh matches.
 
-A handwritten note points to the microphone the first time you open the drawer. The browser remembers that you saw the note. Only tapping the microphone requests access.
+Whenever the mic is off, a glowing ring and a short prompt point to it. Tap the mic or its caption to request access. If permission is blocked, check the browser’s site settings. Tapping a lit match still works without microphone access.
 
 The instruction below the box is also a button. Space and Enter advance the interaction. Motion, vibration and microphone support depend on your browser and device.
 
@@ -53,6 +53,6 @@ The production build is a self-contained `dist/index.html`. Serve it over HTTPS 
 - Three.js projects the box and drawer into Canvas 2D. The inverse transformation maps touches back to individual matches.
 - A GLSL fragment shader animates the flame. Layered Canvas contours take over if WebGL is unavailable.
 - Web Audio generates the sliding, striking and crackling sounds locally. The optional microphone measures sound in 24 ms windows using an AudioWorklet, with an analyser fallback. Detection adapts to background noise and filters out sharp clicks and repeating tones. Gusts, fans and other noisy sounds can still mimic breath. Microphone audio is never recorded or uploaded. Input stops when the tab is hidden.
-- The three labels and walnut texture were generated for this project. Kalam, Noto Serif Malayalam and Special Elite are bundled locally through Fontsource.
+- The three labels and walnut texture were generated for this project. Oswald and Special Elite are bundled locally through Fontsource.
 
 See [third-party notices](THIRD_PARTY_NOTICES.txt) for license information.

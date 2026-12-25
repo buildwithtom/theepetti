@@ -1,30 +1,30 @@
-const key = 'theepetti.mic-guide.v1'
+export type MicStatus = 'off' | 'pending' | 'on' | 'blocked' | 'unavailable'
 
-// Remember only that the tip was seen. The user turns on the mic each session.
-export class MicGuide {
-  private seen = false
-  private store: Pick<Storage, 'setItem'> | undefined
-  constructor(storage: () => Pick<Storage, 'getItem' | 'setItem'> = () => window.localStorage) {
-    try {
-      const db = storage()
-      this.seen = db.getItem(key) === 'seen'
-      this.store = db
-    } catch {
-      // Private browsing can block storage. Keep the flag in memory instead.
-    }
+// Derive the cue from the live microphone. Visits, refills and drawer state
+// should never decide whether the user can discover the blow control.
+export function micCue(status: MicStatus) {
+  switch (status) {
+    case 'off':
+      return 'Tap mic to blow out the flame'
+    case 'pending':
+      return 'Allow microphone access'
+    case 'blocked':
+      return 'Mic blocked. Check site settings'
+    case 'unavailable':
+      return 'Mic unavailable'
+    case 'on':
+      return ''
   }
-  remember() {
-    if (this.seen) return
-    this.seen = true
-    try {
-      this.store?.setItem(key, 'seen')
-    } catch {
-      /* Session flag still applies. */
-    }
-  }
-  shouldShow(open: boolean, available: boolean, enabled: boolean) {
-    if (this.seen || !open || !available || enabled) return false
-    this.remember()
-    return true
-  }
+}
+
+export function micStatus(
+  supported: boolean,
+  pending: boolean,
+  listening: boolean,
+  blocked: boolean,
+): MicStatus {
+  if (!supported) return 'unavailable'
+  if (pending) return 'pending'
+  if (listening) return 'on'
+  return blocked ? 'blocked' : 'off'
 }

@@ -1,15 +1,8 @@
 @font-face {
-  font-family: 'Noto Serif Malayalam';
-  font-weight: 700;
+  font-family: 'Oswald';
+  font-weight: 500;
   font-display: swap;
-  src: url('@fontsource/noto-serif-malayalam/files/noto-serif-malayalam-malayalam-700-normal.woff2')
-    format('woff2');
-}
-@font-face {
-  font-family: 'Kalam';
-  font-weight: 400;
-  font-display: swap;
-  src: url('@fontsource/kalam/files/kalam-latin-400-normal.woff2') format('woff2');
+  src: url('@fontsource/oswald/files/oswald-latin-500-normal.woff2') format('woff2');
 }
 @font-face {
   font-family: 'Special Elite';
@@ -45,7 +38,7 @@ canvas:active {
 main {
   --ink: #ffedca;
   --amber: #ffb564;
-  --hand: 'Kalam', cursive;
+  --print: 'Oswald', 'Arial Narrow', sans-serif;
   --gap: clamp(20px, 3.3vw, 60px);
 }
 header,
@@ -59,6 +52,8 @@ footer {
 header {
   top: max(env(safe-area-inset-top), var(--gap));
   justify-content: space-between;
+  inset-inline: max(var(--gap), env(safe-area-inset-left))
+    max(var(--gap), env(safe-area-inset-right));
 }
 .logo,
 .controls,
@@ -69,15 +64,16 @@ button,
   align-items: center;
 }
 .logo {
-  gap: 10px;
-  filter: drop-shadow(0 2px 6px #190800);
-}
-h1 {
   margin: 0;
-  font:
-    700 clamp(22px, 2vw, 32px)/1 'Noto Serif Malayalam',
-    serif;
-  letter-spacing: -0.05em;
+  min-width: 0;
+  width: clamp(140px, 16vw, 246px);
+  margin-right: 14px;
+  filter: drop-shadow(0 2px 4px #170705b0);
+}
+.logo img {
+  display: block;
+  width: 100%;
+  height: auto;
 }
 .controls {
   gap: 10px;
@@ -139,12 +135,15 @@ footer {
 }
 #action {
   min-height: 54px;
-  font: 400 clamp(24px, 2.15vw, 31px)/1.24 var(--hand);
+  font: 500 clamp(19px, 1.65vw, 24px)/1.24 var(--print);
+  letter-spacing: 0.09em;
+  text-transform: uppercase;
   gap: 16px;
   text-shadow: 0 2px 7px #0d0501;
 }
 #action svg {
-  width: 55px;
+  width: 46px;
+  stroke-width: 2.7;
   color: #f9b262;
   animation: hint 2s ease-in-out infinite;
 }
@@ -200,19 +199,12 @@ footer {
   filter: grayscale(1);
 }
 
-.sr-only {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-  clip-path: inset(50%);
-}
 #toast {
   position: absolute;
   top: calc(max(env(safe-area-inset-top), var(--gap)) + 59px);
   left: 50%;
-  transform: translateX(-50%) rotate(-2deg);
-  font: 400 clamp(19px, 2vw, 25px)/1.18 var(--hand);
+  transform: translateX(-50%);
+  font: 500 clamp(16px, 1.3vw, 20px)/1.3 var(--print);
   color: var(--ink);
   text-align: center;
   text-shadow:
@@ -235,155 +227,109 @@ footer {
     opacity: 1;
   }
 }
-.mic-anchor {
+#mic {
   position: relative;
-  display: flex;
 }
-#mic.invite {
-  color: #ffd898;
-  border-color: #ffb867;
-  animation: glimmer 1.8s ease-in-out infinite;
+#mic[data-state='off'],
+#mic[data-state='blocked'] {
+  color: #ffcf77;
+  border-color: #f6aa47;
+  box-shadow:
+    0 0 14px #ff802950,
+    inset 0 0 10px #ff8d2229;
+}
+#mic[data-state='off']::before {
+  content: '';
+  border: 1px solid #ffc677;
+  border-radius: 50%;
+  position: absolute;
+  inset: -1px;
+  animation: glimmer 2.8s ease-out infinite;
+  pointer-events: none;
 }
 @keyframes glimmer {
-  0%,
-  100% {
-    box-shadow: 0 0 3px #ff991d44;
-  }
-  50% {
-    box-shadow:
-      0 0 0 6px #ffc3651c,
-      0 0 26px #ff7a27a1,
-      inset 0 0 16px #ff8d2240;
-  }
-}
-#guide {
-  position: absolute;
-  top: calc(100% + 7px);
-  right: calc(50% - 6px);
-  width: max-content;
-  color: var(--ink);
-  text-shadow:
-    0 1px 3px #160800,
-    0 0 9px #180c08;
-  pointer-events: none;
-  transition: opacity 0.28s;
-}
-#guide.leaving {
-  opacity: 0;
-}
-#guide-copy {
-  display: block;
-  font: 400 clamp(20px, 1.8vw, 27px)/1.16 var(--hand);
-  text-align: center;
-  transform: rotate(-5deg);
-  margin: 34px 74px 0 0;
-  animation: appear 0.35s ease-out both;
-}
-#guide-copy em {
-  position: relative;
-  color: var(--amber);
-  font-style: normal;
-}
-#guide-copy em svg {
-  position: absolute;
-  bottom: 0.15em;
-  left: -4%;
-  width: 109%;
-  height: 0.24em;
-}
-#guide-copy svg,
-.guide-arrow {
-  fill: none;
-  stroke: currentColor;
-  stroke-width: 1.9;
-  stroke-linecap: round;
-  stroke-linejoin: round;
-}
-.guide-arrow {
-  position: absolute;
-  right: 0;
-  top: 0;
-  width: 80px;
-  filter: drop-shadow(0 1px 3px #160900);
-}
-.guide-arrow path {
-  stroke-dasharray: 1;
-  animation: draw-arrow 0.62s ease-in-out 0.14s both;
-}
-.guide-arrow path + path {
-  animation-duration: 0.16s;
-  animation-delay: 0.73s;
-}
-#guide #dismiss {
-  position: absolute;
-  width: 42px;
-  height: 42px;
-  right: -39px;
-  top: 34px;
-  background: none;
-  border: 0;
-  color: #ffe7c5c7;
-}
-#guide #dismiss:hover {
-  color: #fff;
-}
-#guide.leaving #dismiss {
-  pointer-events: none;
-}
-@keyframes appear {
-  from {
+  0% {
+    transform: scale(1);
     opacity: 0;
   }
-  to {
-    opacity: 1;
+  14% {
+    opacity: 0.8;
+  }
+  72%,
+  100% {
+    transform: scale(1.45);
+    opacity: 0;
   }
 }
-@keyframes draw-arrow {
-  from {
-    stroke-dashoffset: 1;
-  }
-  to {
-    stroke-dashoffset: 0;
+#mic-hint {
+  position: absolute;
+  top: calc(100% + 5px);
+  right: calc(50% - 5px);
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  width: max-content;
+  padding: 0 0 7px 5px;
+  font: 500 clamp(15px, 1.18vw, 19px)/1.25 var(--print);
+  letter-spacing: 0.012em;
+  color: #ffdb99;
+  text-shadow:
+    0 1px 4px #120600,
+    0 0 8px #120600;
+}
+#mic-copy {
+  margin-top: 10px;
+}
+#mic-hint svg {
+  width: 32px;
+  color: var(--amber);
+}
+#mic:disabled {
+  color: #b8aa92;
+  cursor: default;
+}
+#mic:disabled #mic-hint {
+  color: inherit;
+}
+#mic:disabled #mic-hint svg {
+  display: none;
+}
+#mic:disabled #mic-copy {
+  margin-top: 0;
+}
+@media (max-width: 960px) {
+  main:has(#toast:not(:empty)) #mic-hint {
+    visibility: hidden;
   }
 }
-@media (max-width: 720px) {
-  #guide-copy {
-    font-size: clamp(19px, 5.6vw, 24px);
-    margin: 29px 61px 0 0;
+@media (max-height: 720px) {
+  #mic-hint {
+    top: calc(100% + 4px);
+    font-size: 14px;
   }
-  .guide-arrow {
-    width: 66px;
+  #mic-copy {
+    margin-top: 4px;
   }
-  #guide #dismiss {
-    top: 23px;
-  }
-}
-@media (max-height: 710px) {
-  #guide-copy {
-    font-size: 19px;
-    margin: 14px 46px 0 0;
-  }
-  .guide-arrow {
-    width: 50px;
-  }
-  #guide #dismiss {
-    top: 8px;
+  #mic-hint svg {
+    width: 22px;
   }
 }
 @media (max-height: 520px) and (orientation: landscape) {
-  #guide-copy {
-    font-size: 16px;
-    width: clamp(100px, 18vw, 134px);
-    margin: 34px -55px 0 0;
+  #mic-hint {
+    flex-direction: column-reverse;
+    width: clamp(100px, 19vw, 146px);
+    right: 50%;
+    transform: translateX(50%);
+    align-items: center;
+    padding: 0;
+    gap: 4px;
     text-wrap: balance;
   }
-  .guide-arrow {
-    width: 41px;
-    right: 2px;
+  #mic-copy {
+    margin: 0;
   }
-  #guide #dismiss {
-    top: 100%;
-    right: -18px;
+  #mic-hint svg {
+    transform: translateX(-8px);
   }
   #toast {
     top: 76px;
@@ -391,20 +337,18 @@ footer {
     right: 18px;
     max-width: 22vw;
     text-wrap: balance;
-    transform: rotate(-3deg);
-    font-size: 17px;
+    transform: none;
+    font-size: 16px;
   }
 }
 @media (prefers-reduced-motion: reduce) {
-  #guide,
-  #mic {
-    transition: none;
-  }
-  #guide-copy,
-  .guide-arrow path,
-  #mic.invite,
+  #mic,
   #toast:not(:empty) {
+    transition: none;
     animation: none;
+  }
+  #mic[data-state='off']::before {
+    display: none;
   }
 }
 @media (max-width: 720px) {
@@ -414,12 +358,6 @@ footer {
   .controls button {
     width: 42px;
     height: 42px;
-  }
-  .logo svg {
-    width: 23px;
-  }
-  .logo {
-    gap: 6px;
   }
   footer {
     flex-direction: column-reverse;
@@ -469,12 +407,6 @@ footer {
     width: 37px;
     height: 39px;
   }
-  .logo svg {
-    display: none;
-  }
-  h1 {
-    font-size: 20px;
-  }
   main {
     --gap: 14px;
   }
@@ -500,7 +432,9 @@ footer {
   flex-direction: column;
   gap: 7px;
   color: #eed9bb;
-  font: 400 16px/1.1 var(--hand);
+  font: 500 14px/1.25 var(--print);
+  text-transform: uppercase;
+  letter-spacing: 0.085em;
   padding: 5px;
   min-width: 46px;
   min-height: 46px;
@@ -568,14 +502,14 @@ footer {
     width: 46px;
   }
   #collection button {
-    font-size: 14px;
+    font-size: 12px;
   }
   footer {
     gap: 4px;
     bottom: max(7px, env(safe-area-inset-bottom));
   }
   #action {
-    font-size: 21px;
+    font-size: 17px;
     min-height: 38px;
   }
 }
@@ -595,13 +529,13 @@ footer {
     width: 40px;
   }
   #collection button {
-    font-size: 14px;
+    font-size: 12px;
     gap: 4px;
     padding: 3px;
   }
   #action {
     gap: 7px;
-    font-size: clamp(16px, 3.7vw, 21px);
+    font-size: clamp(14px, 2.8vw, 18px);
   }
 }
 @media (prefers-reduced-motion: reduce) {

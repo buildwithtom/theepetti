@@ -11,8 +11,7 @@
     "format": "prettier --write src/*.ts src/*.css index.html tests/*.mjs vite.config.ts tsconfig.json"
   },
   "dependencies": {
-    "@fontsource/kalam": "^5.3.1",
-    "@fontsource/noto-serif-malayalam": "^5.3.1",
+    "@fontsource/oswald": "^5.3.1",
     "@fontsource/special-elite": "^5.3.1",
     "three": "^0.180.0"
   },
