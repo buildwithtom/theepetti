@@ -20,7 +20,7 @@
       <header>
         <h1 class="logo"><img src="/src/assets/theepetti.svg" alt="Theepetti" /></h1>
         <div class="controls">
-          <button id="tilt" hidden aria-label="Enable tilt" title="Enable tilt">
+          <button id="tilt" hidden aria-label="Enable shake and tilt" title="Enable shake and tilt">
             <svg viewBox="0 0 24 24">
               <rect x="7" y="3" width="10" height="18" rx="2" transform="rotate(24 12 12)" />
               <path d="M3 9Q3 5 7 3M21 15q0 4-4 6" />
@@ -59,9 +59,33 @@
       </header>
       <div id="toast" role="status"></div>
       <footer>
-        <div id="stock">
-          <div id="sticks"></div>
-          <span id="count"></span>
+        <div class="shelf">
+          <div id="stock">
+            <div id="sticks"></div>
+            <span id="count"></span>
+          </div>
+          <div id="tools" role="group" aria-label="Table controls">
+            <button id="shake" title="Rattle the matchbox" type="button">
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M5 5L2 9m5-7-5 1M19 19l3-4m-5 7 5-1" />
+                <rect x="5" y="7" width="14" height="10" rx="1" transform="rotate(-30,12,12)" />
+                <path d="M8 17l12-7" />
+              </svg>
+              Shake
+            </button>
+            <button id="candle" aria-pressed="false" type="button">
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M12 1c-4 4-3 7 0 7 3 0 4-3 0-7ZM8 19v-8h8v8M4 19h16l-3 3H7zM11 11v3" />
+              </svg>
+              Candle
+            </button>
+            <button id="dark" aria-pressed="false" type="button">
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M20.8 14A9 9 0 0 1 10 3a9 9 0 1 0 10.8 11ZM17 3v5m-2.5-2.5h5" />
+              </svg>
+              Dark room
+            </button>
+          </div>
         </div>
         <button id="action" aria-live="polite">
           <span id="prompt">Opening Theepetti…</span

@@ -109,3 +109,20 @@ export async function startMic(onEnd: () => void) {
     }
   }
 }
+
+// Impacts arrive in clusters as loose sticks hit opposite ends of the tray.
+export function rattle(count: number) {
+  if (!count || muted) return
+  for (const delay of [0, 0.085, 0.168, 0.256]) {
+    const power = 0.56 * Math.exp(-delay * 4)
+    noise(0.047, 650, power, delay)
+    for (let i = 0; i < count; i++) {
+      noise(
+        0.014 + Math.random() * 0.022,
+        1500 + Math.random() * 3400,
+        power * 0.46,
+        delay + Math.random() * 0.045,
+      )
+    }
+  }
+}

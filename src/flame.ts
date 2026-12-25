@@ -1,3 +1,4 @@
+import type { Plume } from './plume'
 import type { Theme } from './themes'
 import { clamp, ease } from './box'
 type Ctx = CanvasRenderingContext2D
@@ -154,29 +155,25 @@ export function flame(
   }
   g.restore()
 }
-export function smoke(g: Ctx, x: number, y: number, t: number) {
+export function smoke(g: Ctx, x: number, y: number, time: number, plume: Plume) {
   g.save()
   g.translate(x, y)
-  for (let i = 0; i < 30; i++) {
+  g.lineCap = 'round'
+  for (let strand = 0; strand < 14; strand++) {
+    const offset = (strand - 6.5) / 6.5
     g.beginPath()
-    for (let j = 0; j < 80; j++) {
-      const age = j / 61,
-        h = age * 255 + Math.max(0, t - 0.42) * 115
-      if (age > t * 1.8) break
-      const a = (i - 15) / 15
-      const dx =
-        (Math.sin(h * 0.034 - t * 3) + a * 0.5) * h * 0.21 +
-        Math.sin(h * 0.06 + t * 3 + a) * h * 0.085 +
-        a * 3
-      g.lineTo(dx, -h)
+    for (const p of plume.points) {
+      const spread = 2 + Math.min(38, p.age * 32)
+      const curl = Math.sin(9 * p.age + time * 3 + offset) * spread * 0.57
+      g.lineTo(p.x + offset * spread + curl, p.y + offset * curl * 0.4)
     }
-    g.strokeStyle = 'rgba(223,216,206,' + 0.032 * clamp(1 - t / 1.65) + ')'
-    g.lineWidth = 3
+    if (time < 1.05) g.lineTo(0, 0)
+    g.lineWidth = 2.6 + 3 * (1 - Math.abs(offset))
+    g.strokeStyle = 'rgba(225,223,218,' + 0.065 * clamp(1 - time / 1.85) + ')'
     g.stroke()
   }
   g.restore()
 }
-
 // Follow the existing breath envelope. No extra frame loop or mic polling.
 export function windStrokes(g: Ctx, x: number, y: number, time: number, strength: number) {
   g.save()

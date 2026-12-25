@@ -87,3 +87,14 @@ test('A low-frequency gust with a brief gap still extinguishes the match', () =>
   }
   assert.equal(detector.blown, true)
 })
+
+test('Another puff moves smoke without triggering a second blowout', () => {
+  const { detector, feed } = setup()
+  detector.arm(Infinity)
+  feed(0.02, 5)
+  assert.ok(detector.airflow > 0.5)
+  assert.equal(detector.blown, false)
+  assert.equal(detector.strength, 0)
+  detector.arm(2)
+  assert.equal(detector.airflow, 0)
+})

@@ -10,18 +10,19 @@ export class Breath {
   private evidence = 0
   private last = -1
   private armedAt = Infinity
+  airflow = 0
   strength = 0
   blown = false
 
   arm(time: number) {
     this.armedAt = time
-    this.evidence = this.strength = 0
+    this.evidence = this.strength = this.airflow = 0
     this.blown = false
   }
 
   read({ rms, crest, periodic, time, dt }: WindowReading) {
     if (time <= this.last || dt <= 0 || !Number.isFinite(rms)) return
-    if (time - this.last > 0.09) this.evidence = this.strength = 0
+    if (time - this.last > 0.09) this.evidence = this.strength = this.airflow = 0
     this.last = time
     dt = Math.min(dt, 0.032)
     // Skip digital silence at stream startup. Learn the room on fresh samples,
@@ -40,8 +41,10 @@ export class Breath {
       const tau = target < this.floor ? 0.13 : lit ? 1.5 : 0.5
       this.floor += (target - this.floor) * (1 - Math.exp(-dt / tau))
     }
-    if (!lit || time - dt < this.armedAt || this.blown) return
     const puff = periodic || crest >= 9 ? 0 : Math.max(0, Math.min(1, (ratio - 0.58) / 1.6))
+    // A second puff can still move the smoke after the flame goes out.
+    this.airflow = puff
+    if (!lit || time - dt < this.armedAt || this.blown) return
     this.strength +=
       (puff - this.strength) * (1 - Math.exp(-dt / (puff > this.strength ? 0.032 : 0.11)))
     this.evidence = candidate

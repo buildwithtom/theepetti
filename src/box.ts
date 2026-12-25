@@ -241,7 +241,15 @@ export class Box {
       }
     return index
   }
-  draw(g: Context, id: ThemeId, opening: number, ready: number, lit: number, used: Set<number>) {
+  draw(
+    g: Context,
+    id: ThemeId,
+    opening: number,
+    ready: number,
+    lit: number,
+    used: Set<number>,
+    shake = 0,
+  ) {
     const { width, height, depth } = themes[id]
     const { sandpaper, matchSprite } = this.material(id)
     const scale =
@@ -252,13 +260,13 @@ export class Box {
     // Orthographic projection. Local +Y is height and +Z faces the striker.
     this.matrix
       .makeTranslation(
-        drawer * scale * width * 0.48 - 280 * lit,
+        drawer * scale * width * 0.48 - 280 * lit + shake,
         36 - ready * 148 - lit * 60 - opening * 37,
         0,
       )
       .scale(new Vector3(scale, -scale, scale))
       .multiply(new Matrix4().makeRotationX(Math.acos(pitch)))
-      .multiply(new Matrix4().makeRotationY(yaw))
+      .multiply(new Matrix4().makeRotationY(yaw + shake * 0.002))
       .scale(new Vector3(width, height, depth))
     this.inverse.copy(this.matrix).invert()
     const plane = (
@@ -314,7 +322,10 @@ export class Box {
       for (let i = 0; i < 9; i++)
         if (!used.has(i)) {
           g.save()
-          g.translate(50 + Math.sin(i * 7) * 9, (i - 4) * 40)
+          g.translate(
+            50 + Math.sin(i * 7) * 9 - shake * (0.25 + 0.28 * Math.sin(i * 3)),
+            (i - 4) * 40,
+          )
           g.rotate(0.018 * Math.cos(i * 5))
           g.drawImage(matchSprite, -37, -36, 568, 76)
           g.restore()

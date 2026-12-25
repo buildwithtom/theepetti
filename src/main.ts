@@ -2,9 +2,12 @@ import './style.css'
 import { Box, clamp, ease, labels, mix, stick, table, type Point } from './box'
 import { themes, themeIds, readTheme, rememberTheme, charDistance, type ThemeId } from './themes'
 import { micCue, micStatus } from './guide'
-import { flame, halo, smoke, windStrokes } from './flame'
+import { flame, smoke, windStrokes } from './flame'
 import * as sound from './audio'
-import { Game, validStrike, type Phase, settle } from './game'
+import { ShakeDetector, shakeOffset } from './motion'
+import { Plume } from './plume'
+import { illuminate, castShadow, candle } from './scene'
+import { Game, burnTime, validStrike, type Phase, settle } from './game'
 
 const byId = (id: string) => document.getElementById(id)!
 const canvas = byId('table') as HTMLCanvasElement
@@ -26,6 +29,14 @@ let w = 0,
   loaded = false,
   frameId = 0,
   previous = 0
+const wickStart = { x: 154, y: -46 }
+const plume = new Plume()
+let shakenAt = -Infinity
+let lastHead = { x: 0, y: 0 }
+let lastCentering = 0
+let night = 0,
+  dark = false
+let grab = { x: 0, y: 0 }
 let opened = 0,
   ready = 0,
   light = 0,
@@ -105,7 +116,13 @@ function tell(message: string) {
 }
 function sync() {
   syncMic()
-  if (game.phase === 'burning' && firstBlow && sound.listening()) {
+  shakeButton.disabled = !['closed', 'open'].includes(game.phase)
+  byId('candle').setAttribute('aria-pressed', String(game.candleMode))
+  if (
+    (game.phase === 'candle' || (game.phase === 'burning' && !game.candleMode)) &&
+    firstBlow &&
+    sound.listening()
+  ) {
     firstBlow = false
     tell('Now try blowing…')
   }
@@ -115,7 +132,13 @@ function sync() {
     open: remaining === 1 ? 'Take the last match' : 'Pick a match',
     ready: 'Swipe to strike',
     striking: '',
-    burning: sound.listening() ? 'Blow or tap to put it out' : 'Tap to put it out',
+    burning: game.candleMode
+      ? 'Tap or drag to the wick'
+      : sound.listening()
+        ? 'Blow or tap to put it out'
+        : 'Tap to put it out',
+    lighting: '',
+    candle: sound.listening() ? 'Blow or tap to put it out' : 'Tap to put it out',
     smoke: '',
     empty: 'Open a fresh box',
   }
@@ -168,6 +191,14 @@ function approach(value: number, target: number, dt: number) {
   if (reduced || Math.abs(value - target) < 0.001) return target
   return mix(value, target, 1 - Math.exp(-dt * 12))
 }
+function floorPose(i: number, length: number) {
+  const right = i % 2 === 0
+  const x = (right ? 1 : -1) * Math.min((w / unit) * 0.38, 470) + (i % 3) * 24 - 24
+  const y = 220 + Math.sin(i * 7) * 45
+  const len = ((320 + 18 * (i % 3)) * length) / 410
+  const angle = right ? 2.27 + i * 0.07 : 0.96 - i * 0.063
+  return { x, y, angle, len }
+}
 function floorMatch(
   g: CanvasRenderingContext2D,
   i: number,
@@ -175,13 +206,10 @@ function floorMatch(
   id: ThemeId,
   fall = 1,
   from = hand,
+  startAngle = 1.34,
 ) {
   const theme = themes[id]
-  const right = i % 2 === 0
-  const x = (right ? 1 : -1) * Math.min((w / unit) * 0.38, 470) + (i % 3) * 24 - 24
-  const y = 220 + Math.sin(i * 7) * 45
-  const len = 320 + 18 * (i % 3)
-  const angle = right ? 2.27 + i * 0.07 : 0.96 - i * 0.063
+  const { x, y, angle, len } = floorPose(i, theme.length)
   g.save()
   g.shadowColor = '#090301'
   g.shadowOffsetY = 6 * unit
@@ -191,8 +219,8 @@ function floorMatch(
     theme,
     mix(from.x, x, fall),
     mix(from.y, y, fall),
-    mix(1.3, angle, fall),
-    mix(theme.length, (len * theme.length) / 410, fall),
+    mix(startAngle, angle, fall),
+    mix(theme.length, len, fall),
     burn,
   )
   g.restore()
@@ -218,39 +246,69 @@ function draw(now: number) {
     sync()
   }
   const { phase, age, used } = game
-  const lit = phase === 'burning'
-  if (before === 'burning' && !lit) sound.setFlame(false)
-  const breath = sound.breath()
-  const puff = lit ? (breath?.strength ?? 0) : 0
-  if (!reduced) {
-    gust = Math.max(gust * Math.exp(-dt * 6), puff)
-    if (lit && breath?.blown) gust = 1
+  const lit = game.lit
+  const active = lit || phase === 'smoke'
+  const wickLit = phase === 'candle' || (phase === 'smoke' && game.wickSmoke)
+  if (before !== phase && phase === 'smoke') {
+    sound.setFlame(false)
+    plume.reset()
   }
+  const breath = sound.breath()
+  const puff = phase === 'smoke' ? (breath?.airflow ?? 0) : lit ? (breath?.strength ?? 0) : 0
+  gust = Math.max(gust * Math.exp(-dt * 4), puff)
   if (lit && breath?.blown) {
+    gust = 1
     extinguish()
     return
   }
-  const active = lit || phase === 'smoke'
   const pulling = drag?.phase === 'closed' || drag?.phase === 'open'
   const openTarget = phase === 'open' ? 1 : 0
   if (!pulling) opened = reduced ? openTarget : settle(opened, openTarget, dt)
   ready = approach(ready, ['ready', 'striking'].includes(phase) || active ? 1 : 0, dt)
   light = approach(light, active ? 1 : 0, dt)
+  night = approach(night, dark ? 1 : 0, dt * 0.6)
   if (phase === 'striking') travel = mix(travel, 1, ease(age / 0.205))
   else if (phase === 'ready' && !drag) travel = approach(travel, 0, dt)
   wind = approach(wind, tilt, dt * 0.35)
+  const shake = reduced ? 0 : shakeOffset((now - shakenAt) / 1000)
+  const theme = themes[themeId]
+  const burn = Math.max(0.001, game.burn)
+  const charLength = charDistance(theme, burn)
+  const hasCandle = game.candleMode || wickLit
+  const angle = hasCandle ? 2.33 : 1.34
+  const reach = phase === 'lighting' ? ease(age / 0.45) : 0
+  // Keep the smoke attached even if a puff interrupts the hand-off.
+  if (phase !== 'smoke') lastCentering = wickLit ? (reduced ? 1 : ease(age / 0.62)) : 0
+  const centering = lastCentering
+  const wick = { x: mix(wickStart.x, 0, centering), y: mix(wickStart.y, -64, centering) }
+  const rise = phase === 'burning' && !reduced ? ease(age / 0.38) : 1
+  const head = hasCandle
+    ? { x: mix(-135 + hand.x, wick.x, reach), y: mix(14 + hand.y, wick.y + 6, reach) }
+    : {
+        x: -44 + hand.x + Math.cos(angle) * charLength,
+        y: -70 + hand.y - 185 * burn + Math.sin(angle) * charLength,
+      }
+  if (lit)
+    lastHead = wickLit ? wick : { x: mix(origin.x, head.x, rise), y: mix(origin.y, head.y, rise) }
+  const { x: tipX, y: tipY } = lastHead
+  const flicker = reduced ? 1 : 0.96 + 0.046 * Math.sin(now * 0.021) + 0.027 * Math.sin(now * 0.037)
+  const power = flicker * (1 - 0.54 * puff)
+  const lamp = lit ? { x: tipX + wind * 31, y: tipY - 49, power, fire: theme.fire } : undefined
   g.setTransform(1, 0, 0, 1, 0, 0)
   g.drawImage(backdrop, 0, 0)
   g.setTransform(unit * dpr, 0, 0, unit * dpr, (w * dpr) / 2, cy * dpr)
-  const theme = themes[themeId]
-  const geometry = box.draw(g, themeId, opened, ready, light, used)
+  if (lamp) {
+    for (let i = 0; i < oldBurns.length; i++) {
+      const pose = floorPose(i, themes[oldBurns[i].id].length)
+      castShadow(g, lamp, pose, pose.len, pose.angle, 13)
+    }
+    castShadow(g, lamp, { x: -355 * light, y: -110 * light }, 208, -0.35, 115)
+  }
+  const geometry = box.draw(g, themeId, opened, ready, light, used, shake)
   startPoint = geometry.start
   endPoint = geometry.end
   if (phase === 'open') selected = geometry.pick
-  if (light > 0.001) {
-    g.fillStyle = 'rgba(8,3,2,' + 0.73 * light + ')'
-    g.fillRect(-w / unit, -h / unit, (2 * w) / unit, (2 * h) / unit)
-  }
+  illuminate(g, lamp, night, light, w / unit, h / unit)
   if (phase === 'ready' || phase === 'striking') {
     const t = phase === 'ready' && !reduced ? ease(age / 0.44) : 1
     const x = mix(selected.x, mix(startPoint.x, endPoint.x, travel), t)
@@ -269,42 +327,52 @@ function draw(now: number) {
     )
     g.restore()
   } else if (active) {
-    const p = lit && !reduced ? ease(age / 0.38) : 1
-    const angle = 1.34
-    const burn = Math.max(0.001, game.burn)
-    const charLength = charDistance(theme, burn)
-    const x = mix(origin.x, -44 + hand.x, p),
-      y = mix(origin.y, -70 + hand.y - 185 * burn, p)
-    const tipX = x + Math.cos(angle) * charLength,
-      tipY = y + Math.sin(angle) * charLength
-    if (lit) {
+    if (hasCandle)
+      candle(g, wick, lamp, night, wickLit ? (lit ? 1 : clamp(1 - age * 2)) : 0, wickLit)
+    if (!wickLit) {
+      const x = tipX - Math.cos(angle) * charLength,
+        y = tipY - Math.sin(angle) * charLength
+      const fall = lit ? 0 : ease((age - 1.2) / 0.65)
+      if (fall === 0) stick(g, theme, x, y, angle, theme.length, burn, lit ? 1 : 1 - age * 0.84)
+      else floorMatch(g, oldBurns.length, burn, themeId, fall, { x, y }, angle)
+    } else if (phase === 'candle' && age < 0.66 && !reduced) {
+      const fall = ease(age / 0.66)
       g.save()
-      g.globalCompositeOperation = 'lighter'
-      halo(
+      g.globalAlpha = 1 - fall
+      stick(
         g,
-        tipX,
-        tipY,
-        650,
-        'rgba(' +
-          theme.fire.room +
-          ',' +
-          (0.31 + 0.035 * Math.sin(age * 32)) * (1 - 0.5 * puff) +
-          ')',
+        theme,
+        wickStart.x - Math.cos(angle) * charLength - 370 * fall,
+        wickStart.y - Math.sin(angle) * charLength + 215 * fall,
+        angle + 0.6 * fall,
+        theme.length,
+        burn,
+        1 - fall,
       )
       g.restore()
-      if (Math.random() < dt * 4) sound.noise(0.045, 2300, breath ? 0.009 : 0.042)
     }
-    const fall = lit ? 0 : ease((age - 1.2) / 0.65)
-    if (fall === 0) stick(g, theme, x, y, angle, theme.length, burn, lit ? 1 : 1 - age * 0.84)
-    else {
-      floorMatch(g, oldBurns.length, burn, themeId, fall, { x, y })
+    if (lit) {
+      const clock = phase === 'lighting' ? game.burn * burnTime + age : age
+      if (phase === 'candle') {
+        g.save()
+        g.translate(tipX, tipY)
+        g.scale(0.67, 0.82)
+        flame(g, theme.fire, 0, 0, clock + 1, wind, false, puff)
+        g.restore()
+      } else {
+        flame(g, theme.fire, tipX, tipY, clock, wind, used.size === 9, puff)
+        if (Math.random() < dt * 4) sound.noise(0.045, 2300, breath ? 0.009 : 0.042)
+      }
+    } else {
+      plume.step(dt, age, wind, gust)
+      smoke(g, tipX, tipY, age, plume)
     }
-    if (lit) flame(g, theme.fire, tipX, tipY, age, wind, used.size === 9, puff)
-    else if (fall === 0) smoke(g, tipX, tipY, age)
-    if (gust > 0.04) windStrokes(g, tipX, tipY, now / 1000, gust)
+    if (!reduced && gust > 0.04) windStrokes(g, tipX, tipY, now / 1000, gust)
   }
   if (
     active ||
+    night !== (dark ? 1 : 0) ||
+    (!reduced && now - shakenAt < 520) ||
     phase === 'striking' ||
     (phase === 'ready' && (age < 0.5 || travel > 0)) ||
     (opened !== openTarget && !pulling) ||
@@ -317,7 +385,8 @@ function draw(now: number) {
 function extinguish() {
   sound.setFlame(false)
   tell('')
-  game.enter('smoke')
+  game.putOut()
+  plume.reset()
   sound.noise(0.48, 820, 0.36)
   sync()
 }
@@ -325,6 +394,8 @@ function reset() {
   drag = undefined
   gust = 0
   game.reset()
+  shakenAt = -Infinity
+  plume.reset()
   sound.setFlame(false)
   if (oldBurns.length) {
     oldBurns = []
@@ -356,6 +427,10 @@ function act(x = 0, y = 0) {
       game.enter('striking')
       break
     case 'burning':
+      if (game.candleMode) game.lightWick()
+      else extinguish()
+      break
+    case 'candle':
       extinguish()
       break
     case 'empty':
@@ -369,6 +444,7 @@ canvas.addEventListener('pointerdown', (e) => {
   if (!loaded || drag || e.button !== 0) return
   sound.wake()
   canvas.setPointerCapture(e.pointerId)
+  grab = { ...hand }
   drag = {
     id: e.pointerId,
     x: e.clientX,
@@ -384,11 +460,22 @@ canvas.addEventListener('pointermove', (e) => {
   if (game.phase === 'closed') opened = clamp(drag.opening + Math.abs(dx) / 240)
   if (game.phase === 'open') opened = clamp(drag.opening - dx / 240)
   if (game.phase === 'ready') travel = clamp(dx / (361 * themes[themeId].width))
+  if (game.lit || game.phase === 'smoke') wind = clamp(-e.movementX * 0.09, -1, 1)
   if (game.phase === 'burning') {
-    wind = clamp(-e.movementX * 0.09, -1, 1)
-    hand = {
-      x: clamp((e.clientX - w / 2) / unit, -240, 240),
-      y: clamp((e.clientY - cy) / unit, -95, 90),
+    if (game.candleMode) {
+      hand = {
+        x: clamp(grab.x + dx, -130, 420),
+        y: clamp(grab.y + (e.clientY - drag.y) / unit, -175, 135),
+      }
+      if (Math.hypot(hand.x - 135 - wickStart.x, hand.y + 14 - wickStart.y) < 70) {
+        game.lightWick()
+        sync()
+      }
+    } else {
+      hand = {
+        x: clamp((e.clientX - w / 2) / unit, -240, 240),
+        y: clamp((e.clientY - cy) / unit, -95, 90),
+      }
     }
   }
   requestFrame()
@@ -460,7 +547,7 @@ mic.onclick = async () => {
     if (session !== micSession) return
     if (sound.listening()) {
       firstBlow = true
-      if (game.phase !== 'burning') tell('Mic on. Light a match…')
+      if (!game.lit) tell('Mic on. Light a match…')
     }
   } catch (error) {
     if (session !== micSession) return
@@ -474,21 +561,71 @@ mic.onclick = async () => {
     }
   }
 }
-const motion = window.DeviceOrientationEvent as
-  (typeof DeviceOrientationEvent & { requestPermission?: () => Promise<string> }) | undefined
+const shakeButton = byId('shake') as HTMLButtonElement
+function rattle() {
+  if (!loaded || document.hidden || drag || !['open', 'closed'].includes(game.phase)) return
+  const remaining = 9 - game.used.size
+  if (!remaining) return
+  shakenAt = performance.now()
+  sound.rattle(remaining)
+  if (!reduced) navigator.vibrate?.([10, 46, 10])
+  requestFrame()
+}
+const detector = new ShakeDetector()
+window.addEventListener('devicemotion', (event) => {
+  if (document.hidden) return
+  const a = event.accelerationIncludingGravity ?? event.acceleration
+  if (!a) return
+  const { x, y, z } = a
+  if (x !== null && y !== null && z !== null && detector.sample({ x, y, z }, performance.now()))
+    rattle()
+})
 const tiltButton = byId('tilt')
-if (motion?.requestPermission) {
+const orientation = window.DeviceOrientationEvent as typeof DeviceOrientationEvent & {
+  requestPermission?: () => Promise<string>
+}
+const motion = window.DeviceMotionEvent as typeof DeviceMotionEvent & {
+  requestPermission?: () => Promise<string>
+}
+if (motion?.requestPermission || orientation?.requestPermission) {
   tiltButton.hidden = false
   tiltButton.onclick = async () => {
+    sound.wake()
     try {
-      if ((await motion.requestPermission?.()) === 'granted') {
+      const grant = await Promise.all([
+        motion?.requestPermission?.(),
+        orientation?.requestPermission?.(),
+      ])
+      if (grant.includes('granted')) {
         tiltButton.hidden = true
-        tell('Tilt your phone to move the flame')
-      } else tell('Drag the match to move the flame')
+        tell('Shake the box or tilt the flame')
+      } else tell('Use Shake or drag the flame')
     } catch {
-      tell('Drag the match to move the flame')
+      tell('Use Shake or drag the flame')
     }
   }
+}
+shakeButton.onclick = () => {
+  sound.wake()
+  rattle()
+  if (!tiltButton.hidden) tell('Tap the phone icon for motion')
+}
+byId('dark').onclick = () => {
+  dark = !dark
+  byId('dark').setAttribute('aria-pressed', String(dark))
+  requestFrame()
+}
+byId('candle').onclick = () => {
+  const wasLit = game.lit
+  game.setCandle(!game.candleMode)
+  if (wasLit && !game.lit) {
+    plume.reset()
+    sound.setFlame(false)
+  }
+  hand = { x: 0, y: 0 }
+  drag = undefined
+  tell(game.candleMode && !game.lit ? 'Strike a match to light the candle' : '')
+  sync()
 }
 window.addEventListener('deviceorientation', (e) => {
   tilt = clamp((e.gamma ?? 0) / 34, -1, 1)
