@@ -47,7 +47,8 @@ test('Extinguishing all nine matches empties the box and a refill restores it', 
     game.enter('striking')
     game.advance(0.24)
     game.advance(0.4)
-    game.enter('smoke')
+    game.putOut()
+    assert.equal(game.phase, 'smoke')
     game.advance(2)
     assert.equal(game.phase, i < 8 ? 'open' : 'empty')
   }

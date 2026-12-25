@@ -1,40 +1,49 @@
-// Require a pair of opposite impulses. A single bump or picking up a phone
-// shouldn't trigger the sound. Gravity is removed by differencing samples.
+// Follow the resting acceleration slowly, then freeze it during a shake.
+// Comparing consecutive samples alone misses smooth shakes on fast sensors.
 type Axes = { x: number; y: number; z: number }
 export class ShakeDetector {
-  private previous?: Axes
-  private impulse?: Axes & { baseline: Axes }
+  private rest?: Axes
+  private impulse?: Axes
   private last = -Infinity
   private peak = -Infinity
   private cooldown = -Infinity
   sample(v: Axes, time: number) {
-    const prev = this.previous
+    if (!Number.isFinite(v.x + v.y + v.z + time)) return false
+    const rest = this.rest
     const gap = time - this.last
-    this.previous = v
     this.last = time
-    if (!prev || gap > 220 || gap <= 0 || time < this.cooldown) {
+    if (
+      !rest ||
+      gap > 220 ||
+      gap <= 0 ||
+      time < this.cooldown ||
+      (this.impulse && time - this.peak >= 300)
+    ) {
+      this.rest = { ...v }
       this.impulse = undefined
       return false
     }
-    const x = v.x - prev.x,
-      y = v.y - prev.y,
-      z = v.z - prev.z
+    const x = v.x - rest.x,
+      y = v.y - rest.y,
+      z = v.z - rest.z
     const size = Math.hypot(x, y, z)
-    if (size < 5.5) return false
     const i = this.impulse
-    // Require motion past the starting point, not just a return to rest.
-    if (
-      i &&
-      time - this.peak < 300 &&
-      i.x * x + i.y * y + i.z * z < -0.45 * size &&
-      i.x * (v.x - i.baseline.x) + i.y * (v.y - i.baseline.y) + i.z * (v.z - i.baseline.z) < -3
-    ) {
+    if (i) {
+      // The phone must swing past the resting point. A single bump just returns to it.
+      if (i.x * x + i.y * y + i.z * z >= -Math.max(4, 0.45 * size)) return false
       this.cooldown = time + 425
       this.impulse = undefined
       return true
     }
-    this.impulse = { x: x / size, y: y / size, z: z / size, baseline: prev }
-    this.peak = time
+    if (size >= 5.5) {
+      this.impulse = { x: x / size, y: y / size, z: z / size }
+      this.peak = time
+    } else {
+      const alpha = 1 - Math.exp(-gap / 135)
+      rest.x += x * alpha
+      rest.y += y * alpha
+      rest.z += z * alpha
+    }
     return false
   }
 }

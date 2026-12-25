@@ -6,8 +6,8 @@ import { flame, smoke, windStrokes } from './flame'
 import * as sound from './audio'
 import { ShakeDetector, shakeOffset } from './motion'
 import { Plume } from './plume'
-import { illuminate, castShadow, candle } from './scene'
-import { Game, burnTime, validStrike, type Phase, settle } from './game'
+import { illuminate, castShadow } from './scene'
+import { Game, validStrike, type Phase, settle } from './game'
 
 const byId = (id: string) => document.getElementById(id)!
 const canvas = byId('table') as HTMLCanvasElement
@@ -29,14 +29,9 @@ let w = 0,
   loaded = false,
   frameId = 0,
   previous = 0
-const wickStart = { x: 154, y: -46 }
 const plume = new Plume()
 let shakenAt = -Infinity
 let lastHead = { x: 0, y: 0 }
-let lastCentering = 0
-let night = 0,
-  dark = false
-let grab = { x: 0, y: 0 }
 let opened = 0,
   ready = 0,
   light = 0,
@@ -116,13 +111,7 @@ function tell(message: string) {
 }
 function sync() {
   syncMic()
-  shakeButton.disabled = !['closed', 'open'].includes(game.phase)
-  byId('candle').setAttribute('aria-pressed', String(game.candleMode))
-  if (
-    (game.phase === 'candle' || (game.phase === 'burning' && !game.candleMode)) &&
-    firstBlow &&
-    sound.listening()
-  ) {
+  if (game.lit && firstBlow && sound.listening()) {
     firstBlow = false
     tell('Now try blowing…')
   }
@@ -132,13 +121,7 @@ function sync() {
     open: remaining === 1 ? 'Take the last match' : 'Pick a match',
     ready: 'Swipe to strike',
     striking: '',
-    burning: game.candleMode
-      ? 'Tap or drag to the wick'
-      : sound.listening()
-        ? 'Blow or tap to put it out'
-        : 'Tap to put it out',
-    lighting: '',
-    candle: sound.listening() ? 'Blow or tap to put it out' : 'Tap to put it out',
+    burning: sound.listening() ? 'Blow or tap to put it out' : 'Tap to put it out',
     smoke: '',
     empty: 'Open a fresh box',
   }
@@ -248,7 +231,6 @@ function draw(now: number) {
   const { phase, age, used } = game
   const lit = game.lit
   const active = lit || phase === 'smoke'
-  const wickLit = phase === 'candle' || (phase === 'smoke' && game.wickSmoke)
   if (before !== phase && phase === 'smoke') {
     sound.setFlame(false)
     plume.reset()
@@ -266,7 +248,6 @@ function draw(now: number) {
   if (!pulling) opened = reduced ? openTarget : settle(opened, openTarget, dt)
   ready = approach(ready, ['ready', 'striking'].includes(phase) || active ? 1 : 0, dt)
   light = approach(light, active ? 1 : 0, dt)
-  night = approach(night, dark ? 1 : 0, dt * 0.6)
   if (phase === 'striking') travel = mix(travel, 1, ease(age / 0.205))
   else if (phase === 'ready' && !drag) travel = approach(travel, 0, dt)
   wind = approach(wind, tilt, dt * 0.35)
@@ -274,22 +255,13 @@ function draw(now: number) {
   const theme = themes[themeId]
   const burn = Math.max(0.001, game.burn)
   const charLength = charDistance(theme, burn)
-  const hasCandle = game.candleMode || wickLit
-  const angle = hasCandle ? 2.33 : 1.34
-  const reach = phase === 'lighting' ? ease(age / 0.45) : 0
-  // Keep the smoke attached even if a puff interrupts the hand-off.
-  if (phase !== 'smoke') lastCentering = wickLit ? (reduced ? 1 : ease(age / 0.62)) : 0
-  const centering = lastCentering
-  const wick = { x: mix(wickStart.x, 0, centering), y: mix(wickStart.y, -64, centering) }
+  const angle = 1.34
   const rise = phase === 'burning' && !reduced ? ease(age / 0.38) : 1
-  const head = hasCandle
-    ? { x: mix(-135 + hand.x, wick.x, reach), y: mix(14 + hand.y, wick.y + 6, reach) }
-    : {
-        x: -44 + hand.x + Math.cos(angle) * charLength,
-        y: -70 + hand.y - 185 * burn + Math.sin(angle) * charLength,
-      }
-  if (lit)
-    lastHead = wickLit ? wick : { x: mix(origin.x, head.x, rise), y: mix(origin.y, head.y, rise) }
+  if (lit) {
+    const x = -44 + hand.x + Math.cos(angle) * charLength
+    const y = -70 + hand.y - 185 * burn + Math.sin(angle) * charLength
+    lastHead = { x: mix(origin.x, x, rise), y: mix(origin.y, y, rise) }
+  }
   const { x: tipX, y: tipY } = lastHead
   const flicker = reduced ? 1 : 0.96 + 0.046 * Math.sin(now * 0.021) + 0.027 * Math.sin(now * 0.037)
   const power = flicker * (1 - 0.54 * puff)
@@ -308,7 +280,7 @@ function draw(now: number) {
   startPoint = geometry.start
   endPoint = geometry.end
   if (phase === 'open') selected = geometry.pick
-  illuminate(g, lamp, night, light, w / unit, h / unit)
+  illuminate(g, lamp, light, w / unit, h / unit)
   if (phase === 'ready' || phase === 'striking') {
     const t = phase === 'ready' && !reduced ? ease(age / 0.44) : 1
     const x = mix(selected.x, mix(startPoint.x, endPoint.x, travel), t)
@@ -327,42 +299,14 @@ function draw(now: number) {
     )
     g.restore()
   } else if (active) {
-    if (hasCandle)
-      candle(g, wick, lamp, night, wickLit ? (lit ? 1 : clamp(1 - age * 2)) : 0, wickLit)
-    if (!wickLit) {
-      const x = tipX - Math.cos(angle) * charLength,
-        y = tipY - Math.sin(angle) * charLength
-      const fall = lit ? 0 : ease((age - 1.2) / 0.65)
-      if (fall === 0) stick(g, theme, x, y, angle, theme.length, burn, lit ? 1 : 1 - age * 0.84)
-      else floorMatch(g, oldBurns.length, burn, themeId, fall, { x, y }, angle)
-    } else if (phase === 'candle' && age < 0.66 && !reduced) {
-      const fall = ease(age / 0.66)
-      g.save()
-      g.globalAlpha = 1 - fall
-      stick(
-        g,
-        theme,
-        wickStart.x - Math.cos(angle) * charLength - 370 * fall,
-        wickStart.y - Math.sin(angle) * charLength + 215 * fall,
-        angle + 0.6 * fall,
-        theme.length,
-        burn,
-        1 - fall,
-      )
-      g.restore()
-    }
+    const x = tipX - Math.cos(angle) * charLength,
+      y = tipY - Math.sin(angle) * charLength
+    const fall = lit ? 0 : ease((age - 1.2) / 0.65)
+    if (fall === 0) stick(g, theme, x, y, angle, theme.length, burn, lit ? 1 : 1 - age * 0.84)
+    else floorMatch(g, oldBurns.length, burn, themeId, fall, { x, y }, angle)
     if (lit) {
-      const clock = phase === 'lighting' ? game.burn * burnTime + age : age
-      if (phase === 'candle') {
-        g.save()
-        g.translate(tipX, tipY)
-        g.scale(0.67, 0.82)
-        flame(g, theme.fire, 0, 0, clock + 1, wind, false, puff)
-        g.restore()
-      } else {
-        flame(g, theme.fire, tipX, tipY, clock, wind, used.size === 9, puff)
-        if (Math.random() < dt * 4) sound.noise(0.045, 2300, breath ? 0.009 : 0.042)
-      }
+      flame(g, theme.fire, tipX, tipY, age, wind, used.size === 9, puff)
+      if (Math.random() < dt * 4) sound.noise(0.045, 2300, breath ? 0.009 : 0.042)
     } else {
       plume.step(dt, age, wind, gust)
       smoke(g, tipX, tipY, age, plume)
@@ -371,7 +315,6 @@ function draw(now: number) {
   }
   if (
     active ||
-    night !== (dark ? 1 : 0) ||
     (!reduced && now - shakenAt < 520) ||
     phase === 'striking' ||
     (phase === 'ready' && (age < 0.5 || travel > 0)) ||
@@ -427,10 +370,6 @@ function act(x = 0, y = 0) {
       game.enter('striking')
       break
     case 'burning':
-      if (game.candleMode) game.lightWick()
-      else extinguish()
-      break
-    case 'candle':
       extinguish()
       break
     case 'empty':
@@ -444,7 +383,6 @@ canvas.addEventListener('pointerdown', (e) => {
   if (!loaded || drag || e.button !== 0) return
   sound.wake()
   canvas.setPointerCapture(e.pointerId)
-  grab = { ...hand }
   drag = {
     id: e.pointerId,
     x: e.clientX,
@@ -462,20 +400,9 @@ canvas.addEventListener('pointermove', (e) => {
   if (game.phase === 'ready') travel = clamp(dx / (361 * themes[themeId].width))
   if (game.lit || game.phase === 'smoke') wind = clamp(-e.movementX * 0.09, -1, 1)
   if (game.phase === 'burning') {
-    if (game.candleMode) {
-      hand = {
-        x: clamp(grab.x + dx, -130, 420),
-        y: clamp(grab.y + (e.clientY - drag.y) / unit, -175, 135),
-      }
-      if (Math.hypot(hand.x - 135 - wickStart.x, hand.y + 14 - wickStart.y) < 70) {
-        game.lightWick()
-        sync()
-      }
-    } else {
-      hand = {
-        x: clamp((e.clientX - w / 2) / unit, -240, 240),
-        y: clamp((e.clientY - cy) / unit, -95, 90),
-      }
+    hand = {
+      x: clamp((e.clientX - w / 2) / unit, -240, 240),
+      y: clamp((e.clientY - cy) / unit, -95, 90),
     }
   }
   requestFrame()
@@ -561,9 +488,8 @@ mic.onclick = async () => {
     }
   }
 }
-const shakeButton = byId('shake') as HTMLButtonElement
 function rattle() {
-  if (!loaded || document.hidden || drag || !['open', 'closed'].includes(game.phase)) return
+  if (!loaded) return
   const remaining = 9 - game.used.size
   if (!remaining) return
   shakenAt = performance.now()
@@ -573,12 +499,14 @@ function rattle() {
 }
 const detector = new ShakeDetector()
 window.addEventListener('devicemotion', (event) => {
-  if (document.hidden) return
-  const a = event.accelerationIncludingGravity ?? event.acceleration
-  if (!a) return
-  const { x, y, z } = a
-  if (x !== null && y !== null && z !== null && detector.sample({ x, y, z }, performance.now()))
-    rattle()
+  if (document.hidden || drag || (game.phase !== 'open' && game.phase !== 'closed')) return
+  const regular = event.acceleration
+  const a =
+    regular?.x != null && regular.y != null && regular.z != null
+      ? regular
+      : event.accelerationIncludingGravity
+  if (!a || a.x == null || a.y == null || a.z == null) return
+  if (detector.sample({ x: a.x, y: a.y, z: a.z }, event.timeStamp)) rattle()
 })
 const tiltButton = byId('tilt')
 const orientation = window.DeviceOrientationEvent as typeof DeviceOrientationEvent & {
@@ -592,41 +520,20 @@ if (motion?.requestPermission || orientation?.requestPermission) {
   tiltButton.onclick = async () => {
     sound.wake()
     try {
-      const grant = await Promise.all([
-        motion?.requestPermission?.(),
-        orientation?.requestPermission?.(),
-      ])
-      if (grant.includes('granted')) {
+      const grant = motion?.requestPermission
+        ? await motion.requestPermission()
+        : await orientation.requestPermission!()
+      if (grant === 'granted') {
         tiltButton.hidden = true
-        tell('Shake the box or tilt the flame')
-      } else tell('Use Shake or drag the flame')
+        tell('Shake your phone to rattle the box')
+      } else tell('Allow motion in site settings to shake')
     } catch {
-      tell('Use Shake or drag the flame')
+      tell('Motion unavailable. Tap to retry.')
     }
   }
 }
-shakeButton.onclick = () => {
-  sound.wake()
-  rattle()
-  if (!tiltButton.hidden) tell('Tap the phone icon for motion')
-}
-byId('dark').onclick = () => {
-  dark = !dark
-  byId('dark').setAttribute('aria-pressed', String(dark))
-  requestFrame()
-}
-byId('candle').onclick = () => {
-  const wasLit = game.lit
-  game.setCandle(!game.candleMode)
-  if (wasLit && !game.lit) {
-    plume.reset()
-    sound.setFlame(false)
-  }
-  hand = { x: 0, y: 0 }
-  drag = undefined
-  tell(game.candleMode && !game.lit ? 'Strike a match to light the candle' : '')
-  sync()
-}
+// A motion event alone cannot unlock Web Audio on mobile browsers.
+window.addEventListener('click', sound.wake, { once: true, capture: true })
 window.addEventListener('deviceorientation', (e) => {
   tilt = clamp((e.gamma ?? 0) / 34, -1, 1)
 })
