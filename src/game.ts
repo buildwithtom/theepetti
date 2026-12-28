@@ -1,5 +1,7 @@
 export type Phase = 'closed' | 'open' | 'ready' | 'striking' | 'burning' | 'smoke' | 'empty'
 export const burnTime = 12
+const warningStart = burnTime - 1
+const pulseGap = 0.24
 export function validStrike(distance: number, milliseconds: number, width: number) {
   const fraction = distance / width
   return fraction > 0.15 && fraction / Math.max(40, milliseconds) > 0.00062
@@ -11,6 +13,18 @@ export class Game {
   burn = 0
   get lit() {
     return this.phase === 'burning'
+  }
+  // Use the burn clock so a paused tab or an extinguished match can't leave a timer behind.
+  get burnoutPulse() {
+    if (!this.lit || this.age < warningStart) return 0
+    return this.age < warningStart + pulseGap ? 1 : 2
+  }
+  get flameScale() {
+    const pulse = this.burnoutPulse
+    if (!pulse) return 1
+    const elapsed = this.age - warningStart - (pulse - 1) * pulseGap
+    if (elapsed >= 0.2) return 1
+    return 1 - 0.34 * Math.sin((Math.PI * elapsed) / 0.2) ** 2
   }
   putOut() {
     if (this.lit) this.enter('smoke')

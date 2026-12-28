@@ -24,6 +24,7 @@ Choose any of the three labels at the bottom of the table. You can switch even a
 - Swipe quickly to the right. A slow strike lets you try again with the same match.
 - Drag a burning match to move it. Its flame follows the wood as it chars.
 - Tap to extinguish it, let it burn down, or enable the microphone and give a short puff towards the phone’s mic. A gentle breath bends the flame.
+- The flame dips twice in the final second. Phones with browser vibration support also give two short pulses. Both cues respect reduced motion.
 - Shake your phone with the box open or closed to hear the sticks inside. If the phone icon appears, tap it and allow motion first. Otherwise, tap the box to unlock sound. The rattle thins out as you use the matches. No microphone access is needed to shake.
 - Move the flame to cast shadows on the wood, then tilt your phone or drag through the smoke.
 - Use the circular arrow for nine fresh matches.

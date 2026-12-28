@@ -91,11 +91,13 @@ export function flame(
   wind: number,
   last: boolean,
   puff = 0,
+  scale = 1,
 ) {
   if (drawGL === undefined) drawGL = shader() ?? null
   const s =
     (1 + 0.045 * Math.sin(t * 28) + 0.03 * Math.sin(t * 13) + 0.6 * Math.exp(-7 * t)) *
-    (last ? 1.18 : 1)
+    (last ? 1.18 : 1) *
+    scale
   g.save()
   g.translate(x, y)
   g.scale(fire.width * s * (1 - 0.22 * puff), fire.height * s * (1 - 0.56 * puff))

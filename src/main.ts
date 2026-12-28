@@ -213,6 +213,7 @@ function draw(now: number) {
   const dt = previous ? clamp((now - previous) / 1000, 0.001, 0.06) : 0.016
   previous = now
   const before = game.phase
+  const previousPulse = game.burnoutPulse
   game.advance(dt)
   if (before !== game.phase) {
     if (game.phase === 'burning') {
@@ -243,6 +244,9 @@ function draw(now: number) {
     extinguish()
     return
   }
+  const pulse = game.burnoutPulse
+  if (!reduced && pulse > previousPulse) navigator.vibrate?.(pulse === 1 ? 32 : 45)
+  const scale = reduced ? 1 : game.flameScale
   const pulling = drag?.phase === 'closed' || drag?.phase === 'open'
   const openTarget = phase === 'open' ? 1 : 0
   if (!pulling) opened = reduced ? openTarget : settle(opened, openTarget, dt)
@@ -264,7 +268,7 @@ function draw(now: number) {
   }
   const { x: tipX, y: tipY } = lastHead
   const flicker = reduced ? 1 : 0.96 + 0.046 * Math.sin(now * 0.021) + 0.027 * Math.sin(now * 0.037)
-  const power = flicker * (1 - 0.54 * puff)
+  const power = flicker * scale * (1 - 0.54 * puff)
   const lamp = lit ? { x: tipX + wind * 31, y: tipY - 49, power, fire: theme.fire } : undefined
   g.setTransform(1, 0, 0, 1, 0, 0)
   g.drawImage(backdrop, 0, 0)
@@ -305,7 +309,7 @@ function draw(now: number) {
     if (fall === 0) stick(g, theme, x, y, angle, theme.length, burn, lit ? 1 : 1 - age * 0.84)
     else floorMatch(g, oldBurns.length, burn, themeId, fall, { x, y }, angle)
     if (lit) {
-      flame(g, theme.fire, tipX, tipY, age, wind, used.size === 9, puff)
+      flame(g, theme.fire, tipX, tipY, age, wind, used.size === 9, puff, scale)
       if (Math.random() < dt * 4) sound.noise(0.045, 2300, breath ? 0.009 : 0.042)
     } else {
       plume.step(dt, age, wind, gust)
